@@ -253,16 +253,25 @@ public sealed partial class AdminDispatcher
                 InlineKeyboardButton.WithCallbackData(S("admins_add_btn"), "adminsadd")]]));
     }
 
-    private async Task DeleteAdminAsync(long chatId, AdminConversation c, Guid id)
+private async Task DeleteAdminAsync(long chatId, AdminConversation c, Guid id)
     {
+        var list = await api.GetAsync<List<TenantAdminDto>>("api/settings/admins",
+            actorTelegramId: chatId, isAdmin: true) ?? [];
+        var target = list.FirstOrDefault(a => a.Id == id);
+        
         try
         {
             await api.DeleteAsync($"api/settings/admins/{id}", actorTelegramId: chatId, isAdmin: true);
+            if (target != null) gate.Invalidate(target.TelegramUserId);
             await bot.SendMessage(chatId, S("admins_deleted_toast"));
         }
         catch (AdminApiException ex) when (ex.Status == 409)
         {
             await bot.SendMessage(chatId, S("admins_super_protected"));
+        }
+        catch (Exception ex)
+        {
+            await bot.SendMessage(chatId, "❌ خطا در حذف ادمین: " + ex.Message);
         }
         await ShowAdminsMenuAsync(chatId);
     }
@@ -274,6 +283,7 @@ public sealed partial class AdminDispatcher
         var target = list.FirstOrDefault(a => a.Id == id);
         if (target is null)
         {
+            await bot.SendMessage(chatId, "❌ ادمین یافت نشد");
             return;
         }
 
@@ -281,10 +291,16 @@ public sealed partial class AdminDispatcher
         {
             await api.PatchAsync<object>($"api/settings/admins/{id}",
                 new { IsActive = !target.IsActive }, actorTelegramId: chatId, isAdmin: true);
+            gate.Invalidate(target.TelegramUserId);
+            await bot.SendMessage(chatId, S("admins_toggled_toast"));
         }
         catch (AdminApiException ex) when (ex.Status == 409)
         {
             await bot.SendMessage(chatId, S("admins_super_protected"));
+        }
+        catch (Exception ex)
+        {
+            await bot.SendMessage(chatId, "❌ خطا در تغییر وضعیت: " + ex.Message);
         }
         await ShowAdminsMenuAsync(chatId);
     }

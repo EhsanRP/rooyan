@@ -252,6 +252,7 @@ public sealed partial class AdminDispatcher(
                 await api.PostAsync<object>("api/settings/admins",
                     new { TelegramUserId = c.NewAdminTgId, Username = text },
                     actorTelegramId: chatId, isAdmin: true);
+                gate.Invalidate(c.NewAdminTgId);
                 conversations.Clear(chatId);
                 await bot.SendMessage(chatId, S("admins_added"));
                 await ShowAdminsMenuAsync(chatId);
@@ -478,7 +479,7 @@ public sealed partial class AdminDispatcher(
         var rows = c.EventCache
             .Select((e, i) => new[]
             {
-                new InlineKeyboardButton($"evm:{i}") { Text = $"{StatusIcon(e.Status)} {e.Name}", Style = e.Status == EventStatus.Active ? Telegram.Bot.Types.ReplyMarkups.KeyboardButtonStyle.Success : null }
+                InlineKeyboardButton.WithCallbackData($"{StatusIcon(e.Status)} {e.Name}", $"evm:{i}")
             })
             .ToList();
 

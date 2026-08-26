@@ -235,20 +235,17 @@ public sealed class AdminConversationStore
 }
 
 /// <summary>
-/// SECURITY GATE (owner requirement): non-admin users get NOTHING — one refusal
-/// notice per chat, then silence. Verified admins are cached to avoid an API
-/// round-trip on every message.
+/// Gatekeeper that caches positive admin checks only.
+/// Negative results are NOT cached so a user who becomes admin later
+/// will be recognized on the next check.
 /// </summary>
 public sealed class AdminGate(AdminApi api)
 {
     private readonly HashSet<long> _admins = [];
-    private readonly HashSet<long> _rejected = [];
 
     /// <summary>
     /// Returns true when the acting Telegram id belongs to an active admin of this tenant.
     /// </summary>
-    /// <param name="telegramUserId">Acting Telegram user id.</param>
-    /// <param name="ct">Cancellation.</param>
     public async Task<bool> IsAdminAsync(long telegramUserId, CancellationToken ct = default)
     {
         if (_admins.Contains(telegramUserId))
@@ -256,18 +253,18 @@ public sealed class AdminGate(AdminApi api)
             return true;
         }
 
-        if (_rejected.Contains(telegramUserId))
-        {
-            return false;
-        }
-
         var me = await api.GetAsync<AdminMeDto>("api/admin/me",
             actorTelegramId: telegramUserId, isAdmin: true);
 
         var ok = me is { IsAdmin: true };
-        _ = (ok ? _admins : _rejected).Add(telegramUserId);
+        if (ok) _admins.Add(telegramUserId);
         return ok;
     }
+
+    /// <summary>
+    /// Invalidate cache for a specific user (call after admin role changes).
+    /// </summary>
+    public void Invalidate(long telegramUserId) => _admins.Remove(telegramUserId);
 }
 
 
