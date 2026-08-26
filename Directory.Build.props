@@ -1,0 +1,27 @@
+<Project>
+
+  <!--
+    Central build configuration for ALL projects across the three solutions
+    (backend, client-bot, owner-bot).
+
+    Why this file exists:
+      - Keeps target framework / language version identical everywhere.
+      - Enables XML documentation generation so Swagger and IntelliSense show
+        developer-facing docs for every public member (see README).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Emit XML doc files next to assemblies; consumed by Swashbuckle. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591 = missing XML comment; suppressed because comments are added
+         progressively and must never break CI builds. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+</Project>

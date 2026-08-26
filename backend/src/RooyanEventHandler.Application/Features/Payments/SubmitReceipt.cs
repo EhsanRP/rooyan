@@ -1,0 +1,147 @@
+using System.Text.Json;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using RooyanEventHandler.Application.Abstractions;
+using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Domain.Entities;
+using RooyanEventHandler.Domain.Enums;
+
+namespace RooyanEventHandler.Application.Features.Payments;
+
+/// <summary>
+/// Records one receipt submission — a single photo or a whole media album as ONE
+/// batch attached to the invoice's payment row (spec §11.2 step 7).
+/// The client bot groups the album and posts file ids together.
+/// </summary>
+public sealed record SubmitReceiptCommand : ICommand<SubmitReceiptResult>
+{
+    /// <summary>Invoiced registration.</summary>
+    public Guid RegistrationId { get; init; }
+
+    /// <summary>Telegram media_group_id when this is an album.</summary>
+    public string? MediaGroupId { get; init; }
+
+    /// <summary>Files of the batch in arrival order.</summary>
+    public List<ReceiptFileInput> Files { get; init; } = [];
+}
+
+/// <summary>One receipt file descriptor.</summary>
+public sealed record ReceiptFileInput(
+    string TelegramFileId,
+    string MimeType,
+    long SizeBytes);
+
+/// <summary>Acknowledgement with payment state.</summary>
+public sealed record SubmitReceiptResult(Guid PaymentId, PaymentStatus Status);
+
+/// <summary>
+/// Creates/attaches to the Payment (1:1 per invoice), stores the submission
+/// batch, notifies all bot admins (spec §12 PaymentReview) and acknowledges the user.
+/// </summary>
+public sealed class SubmitReceiptHandler(
+    IAppDbContext db,
+    ICurrentContext ctx,
+    IDateTime now) : IRequestHandler<SubmitReceiptCommand, SubmitReceiptResult>
+{
+    /// <inheritdoc />
+    public async Task<SubmitReceiptResult> Handle(SubmitReceiptCommand request, CancellationToken ct)
+    {
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        if (request.Files.Count == 0)
+        {
+            throw new BusinessRuleException("NoFiles", "At least one receipt file is required.");
+        }
+
+        var user = await db.BotUsers
+            .FirstOrDefaultAsync(u => u.TelegramUserId == ctx.TelegramUserId && u.BotInstanceId == botId, ct)
+            ?? throw new ForbiddenException("Unknown user for this bot.");
+
+        var registration = await db.Registrations
+            .FirstOrDefaultAsync(r => r.Id == request.RegistrationId && r.BotInstanceId == botId, ct)
+            ?? throw new NotFoundException(nameof(Registration), request.RegistrationId);
+
+        if (registration.InvoiceId is not { } invoiceId)
+        {
+            throw new ConflictException("NoInvoice", "Confirm the registration before submitting a receipt.");
+        }
+
+        var invoice = await db.Invoices.FirstAsync(i => i.Id == invoiceId, ct);
+
+        if (invoice.Status is InvoiceStatus.Expired or InvoiceStatus.Cancelled)
+        {
+            throw new ConflictException("InvoiceClosed", "This invoice is closed; start the registration again.");
+        }
+
+        // 1:1 payment per invoice — create lazily on first submission.
+        var payment = await db.Payments.FirstOrDefaultAsync(p => p.InvoiceId == invoiceId, ct);
+        if (payment is null)
+        {
+            payment = new Payment
+            {
+                BotInstanceId = botId,
+                RegistrationId = registration.Id,
+                InvoiceId = invoiceId,
+                Amount = invoice.FinalAmount,
+                Status = PaymentStatus.AwaitingReceipt
+            };
+            db.Payments.Add(payment);
+        }
+
+        if (payment.Status is PaymentStatus.Approved or PaymentStatus.Rejected)
+        {
+            throw new ConflictException("AlreadyReviewed", "Payment was already reviewed by an admin.");
+        }
+
+        var submission = new PaymentReceiptSubmission
+        {
+            BotInstanceId = botId,
+            PaymentId = payment.Id,
+            TelegramMediaGroupId = request.MediaGroupId,
+            SubmittedByBotUserId = user.Id,
+            SubmittedAt = now.UtcNow,
+            Status = ReceiptSubmissionStatus.Received
+        };
+
+        submission.Files = request.Files.Select((f, i) => new PaymentReceiptFile
+        {
+            SubmissionId = submission.Id,
+            TelegramFileId = f.TelegramFileId,
+            MimeType = f.MimeType,
+            SizeBytes = f.SizeBytes,
+            SortOrder = i
+        }).ToList();
+
+        db.ReceiptSubmissions.Add(submission);
+
+        // State transitions: invoice → ReceiptSubmitted chain.
+        payment.Status = PaymentStatus.ReceiptSubmitted;
+        payment.SubmittedAt = now.UtcNow;
+        registration.Status = RegistrationStatus.ReceiptSubmitted;
+
+        // Notify ALL active admins (spec §12: PaymentReview audience).
+        db.Notifications.Add(new Notification
+        {
+            BotInstanceId = botId,
+            NotificationKey = "PaymentReview",
+            RecipientScope = RecipientScopeType.AllAdmins,
+            RecipientId = null,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                PaymentId = payment.Id,
+                RegistrationId = registration.Id,
+                EventId = registration.EventId,
+                Amount = invoice.FinalAmount,
+                UserTelegramUserId = user.TelegramUserId,
+                UserName = $"{user.FirstName} {user.LastName}".Trim()
+            }),
+            ScheduledAt = now.UtcNow
+        });
+
+        AuditWriter.Add(db, now.UtcNow, botId, ActorType.BotUser, ctx.ActorId,
+            "Payment.SubmitReceipt", "Payment", payment.Id, success: true);
+
+        await db.SaveChangesAsync(ct);
+
+        return new SubmitReceiptResult(payment.Id, payment.Status);
+    }
+}

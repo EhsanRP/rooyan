@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RooyanEventHandler.Bot/RooyanEventHandler.Bot.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RooyanEventHandler.Bot.Tests/RooyanEventHandler.Bot.Tests.csproj" />
+  </Folder>
+</Solution>

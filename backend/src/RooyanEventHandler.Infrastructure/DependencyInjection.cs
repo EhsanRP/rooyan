@@ -1,0 +1,61 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using RooyanEventHandler.Application.Abstractions;
+using RooyanEventHandler.Infrastructure.Caching;
+using RooyanEventHandler.Infrastructure.Limits;
+using RooyanEventHandler.Infrastructure.Notifications;
+using RooyanEventHandler.Infrastructure.Persistence;
+using RooyanEventHandler.Infrastructure.Security;
+using RooyanEventHandler.Infrastructure.Telegram;
+
+namespace RooyanEventHandler.Infrastructure;
+
+/// <summary>DI registration for the Infrastructure layer.</summary>
+public static class DependencyInjection
+{
+    /// <summary>
+    /// Registers the PostgreSQL DbContext, security services, cache, plan-limit
+    /// checker, template renderer, and the Telegram sender.
+    /// </summary>
+    /// <param name="services">Service collection.</param>
+    /// <param name="configuration">Host configuration (connection string etc.).</param>
+    /// <returns>The same collection for chaining.</returns>
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddDbContext<AppDbContext>(options =>
+            options.UseNpgsql(
+                configuration.GetConnectionString("Default"),
+                npgsql => npgsql.EnableRetryOnFailure(3)));
+
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+
+        // Clock used by handlers/audit everywhere; singleton = pure function of UTC now.
+        services.AddSingleton<IDateTime, UtcClock>();
+
+        // Cache: IMemoryCache behind IAppCache (spec §19).
+        services.AddMemoryCache();
+        services.AddSingleton<IAppCache, MemoryAppCache>();
+
+        // Security.
+        services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(
+                    Path.Combine(AppContext.BaseDirectory, "dataprotection-keys")))
+                .SetApplicationName("RooyanEventHandler");
+        services.AddSingleton<IPasswordHasher, IdentityPasswordHasher>();
+        services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        services.AddScoped<ICredentialIssuer, CredentialIssuer>();
+
+        // Plan limits + notifications + startup seeding.
+        services.AddScoped<IFeatureLimitService, FeatureLimitService>();
+        services.AddSingleton<INotificationTemplateRenderer>(sp =>
+            new JsonNotificationTemplateRenderer(AppContext.BaseDirectory));
+        services.AddScoped<TenantTelegramSender>();
+        services.AddScoped<Persistence.DatabaseSeeder>();
+
+        return services;
+    }
+}

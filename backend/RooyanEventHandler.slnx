@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RooyanEventHandler.Api/RooyanEventHandler.Api.csproj" />
+    <Project Path="src/RooyanEventHandler.Application/RooyanEventHandler.Application.csproj" />
+    <Project Path="src/RooyanEventHandler.Contracts/RooyanEventHandler.Contracts.csproj" />
+    <Project Path="src/RooyanEventHandler.Domain/RooyanEventHandler.Domain.csproj" />
+    <Project Path="src/RooyanEventHandler.Infrastructure/RooyanEventHandler.Infrastructure.csproj" />
+    <Project Path="src/RooyanEventHandler.Worker/RooyanEventHandler.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RooyanEventHandler.Application.Tests/RooyanEventHandler.Application.Tests.csproj" />
+    <Project Path="tests/RooyanEventHandler.Domain.Tests/RooyanEventHandler.Domain.Tests.csproj" />
+    <Project Path="tests/RooyanEventHandler.Integration.Tests/RooyanEventHandler.Integration.Tests.csproj" />
+  </Folder>
+</Solution>
