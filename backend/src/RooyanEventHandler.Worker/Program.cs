@@ -1,10 +1,9 @@
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Serilog;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using RooyanEventHandler.Infrastructure;
 using RooyanEventHandler.Infrastructure.Jobs;
-using Serilog;
 
 // ---------------------------------------------------------------------------
 // Dedicated background-jobs host (spec §20).
@@ -34,5 +33,6 @@ builder.Services.AddSerilog((services, cfg) => cfg
     .WriteTo.Console());
 
 builder.Build().Run();
+
 
 
