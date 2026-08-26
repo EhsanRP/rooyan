@@ -509,11 +509,27 @@ public sealed partial class AdminDispatcher(
         }
 
         var e = c.EventCache[idx];
+
+        // Validate link components
+        var botUsername = configHolder.BotUsername;
+        if (string.IsNullOrWhiteSpace(botUsername))
+        {
+            await bot.SendMessage(chatId, "❌ BotUsername در تنظیمات ربات ادمین ست نشده. در منوی Settings ست کنید.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(e.DeepLinkToken))
+        {
+            await bot.SendMessage(chatId, "❌ DeepLinkToken رویداد خالی است. رویداد را مجدداً باز کنید.");
+            return;
+        }
+
+        var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
+
         await bot.SendMessage(chatId,
             $"{StatusIcon(e.Status)} {e.Name}\n🗓 {e.DateText} {e.TimeText}\n👥 {e.OccupiedCount}/{(e.IsUnlimitedCapacity ? "∞" : e.Capacity)}",
             replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithUrl(S("evt_link_btn"),
-                    $"https://t.me/{configHolder.BotUsername}?start=event_{e.DeepLinkToken}")],
+                [InlineKeyboardButton.WithUrl(S("evt_link_btn"), deepLink)],
                 [InlineKeyboardButton.WithCallbackData(S("evt_manage_participants"), $"evparts:{idx}:1"),
                  InlineKeyboardButton.WithCallbackData(S("evt_manage_broadcast"), $"evbcast:{idx}")],
                 [InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
