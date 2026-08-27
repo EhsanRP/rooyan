@@ -405,9 +405,9 @@ public sealed partial class AdminDispatcher(
             replyMarkup: new ReplyKeyboardMarkup([
                 [S("new_event_btn")],
                 [S("menu_events")],
+                [S("disc_title")],
                 [S("menu_payments"), S("menu_edits")],
-                [S("menu_broadcast"), S("menu_settings")],
-                [S("disc_title")]
+                [S("menu_broadcast"), S("menu_settings")]
             ]) { ResizeKeyboard = true });
     }
 
