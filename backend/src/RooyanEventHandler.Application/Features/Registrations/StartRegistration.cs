@@ -67,13 +67,16 @@ public sealed class StartRegistrationHandler(
     {
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
 
+        // Resolve the effective BotInstanceId for client bots (events stored under admin bot).
+        var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
+
         // The acting user must belong to this tenant.
         var user = await db.BotUsers
             .FirstOrDefaultAsync(u => u.TelegramUserId == ctx.TelegramUserId && u.BotInstanceId == botId, ct)
             ?? throw new ForbiddenException("Unknown user for this bot.");
 
         var @event = await db.Events
-            .FirstOrDefaultAsync(e => e.Id == request.EventId && e.BotInstanceId == botId, ct)
+            .FirstOrDefaultAsync(e => e.Id == request.EventId && e.BotInstanceId == effectiveBotId, ct)
             ?? throw new NotFoundException(nameof(Event), request.EventId);
 
         if (@event.Status != EventStatus.Active)
@@ -176,6 +179,17 @@ public sealed class StartRegistrationHandler(
             Position = position,
             IsMain = isMain
         };
+    }
+
+    /// <summary>
+    /// If this bot is a client bot (has AdminBotInstanceId), return the admin bot's Id
+    /// so events created by admin are visible to the client bot.
+    /// </summary>
+    private async Task<Guid> ResolveEventBotIdAsync(Guid botId, CancellationToken ct)
+    {
+        var bot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.Id == botId && b.DeletedAt == null, ct);
+        return bot?.AdminBotInstanceId ?? botId;
     }
 }
 
