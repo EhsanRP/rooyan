@@ -250,7 +250,7 @@ public sealed partial class AdminDispatcher(
 
             case AdminStep.AdminAddUsername:
                 await api.PostAsync<object>("api/settings/admins",
-                    new { TelegramUserId = c.NewAdminTgId, Username = text },
+                    new { telegramUserId = c.NewAdminTgId, username = text },
                     actorTelegramId: chatId, isAdmin: true);
                 gate.Invalidate(c.NewAdminTgId);
                 conversations.Clear(chatId);
@@ -260,7 +260,7 @@ public sealed partial class AdminDispatcher(
 
             case AdminStep.AdminEditUsername:
                 await api.PatchAsync<object>($"api/settings/admins/{c.EditAdminId}",
-                    new { Username = text }, actorTelegramId: chatId, isAdmin: true);
+                    new { username = text }, actorTelegramId: chatId, isAdmin: true);
                 conversations.Clear(chatId);
                 await bot.SendMessage(chatId, S("admins_username_updated"));
                 await ShowAdminsMenuAsync(chatId);
@@ -529,13 +529,34 @@ public sealed partial class AdminDispatcher(
         await bot.SendMessage(chatId,
             $"{StatusIcon(e.Status)} {e.Name}\n🗓 {e.DateText} {e.TimeText}\n👥 {e.OccupiedCount}/{(e.IsUnlimitedCapacity ? "∞" : e.Capacity)}",
             replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithUrl(S("evt_link_btn"), deepLink)],
+                [InlineKeyboardButton.WithCallbackData(S("evt_link_btn"), $"evtlink:{idx}")],
                 [InlineKeyboardButton.WithCallbackData(S("evt_manage_participants"), $"evparts:{idx}:1"),
                  InlineKeyboardButton.WithCallbackData(S("evt_manage_broadcast"), $"evbcast:{idx}")],
                 [InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
                  InlineKeyboardButton.WithCallbackData(S("evt_manage_cancel"), $"evcancel:{idx}")],
                 [InlineKeyboardButton.WithCallbackData(S("back_btn"), "home")]
             ]));
+    }
+
+    /// <summary>Send event deep link to admin.</summary>
+    private async Task SendEventLinkAsync(long chatId, int idx)
+    {
+        var c = conversations.For(chatId);
+        if (idx < 0 || idx >= c.EventCache.Count)
+        {
+            return;
+        }
+
+        var e = c.EventCache[idx];
+        var botUsername = configHolder.BotUsername;
+        if (string.IsNullOrWhiteSpace(botUsername) || string.IsNullOrWhiteSpace(e.DeepLinkToken))
+        {
+            await bot.SendMessage(chatId, "❌ اطلاعات لینک ناقص است.");
+            return;
+        }
+
+        var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
+        await bot.SendMessage(chatId, $"🔗 لینک رویداد «{e.Name}»:\n{deepLink}");
     }
 
     /// <summary>Create-event wizard finalization (spec §11.1 steps 2–4).</summary>
