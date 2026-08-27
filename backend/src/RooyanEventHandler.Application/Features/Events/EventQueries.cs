@@ -25,7 +25,11 @@ public sealed class ListEventsHandler(IAppDbContext db, ICurrentContext ctx)
         var botId = ctx.BotInstanceId
                     ?? throw new ForbiddenException("Bot credential required.");
 
-        var query = db.Events.Where(e => e.BotInstanceId == botId);
+        // Resolve the effective BotInstanceId: if this bot is a client bot,
+        // events are stored under its paired admin bot.
+        var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
+
+        var query = db.Events.Where(e => e.BotInstanceId == effectiveBotId);
 
         if (request.Status is { } status)
         {
@@ -80,6 +84,17 @@ public sealed class ListEventsHandler(IAppDbContext db, ICurrentContext ctx)
             PageSize: request.PageSize,
             TotalCount: total);
     }
+
+    /// <summary>
+    /// If this bot is a client bot (has AdminBotInstanceId), return the admin bot's Id
+    /// so events created by admin are visible to the client bot.
+    /// </summary>
+    private async Task<Guid> ResolveEventBotIdAsync(Guid botId, CancellationToken ct)
+    {
+        var bot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.Id == botId && b.DeletedAt == null, ct);
+        return bot?.AdminBotInstanceId ?? botId;
+    }
 }
 
 /// <summary>Fetches one event with detail fields for the event screen.</summary>
@@ -97,9 +112,12 @@ public sealed class GetEventHandler(IAppDbContext db, ICurrentContext ctx)
     {
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
 
+        // Resolve the effective BotInstanceId for client bots.
+        var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
+
         var e = await db.Events
             .Include(ev => ev.Guides.Where(g => g.IsActive))
-            .FirstOrDefaultAsync(ev => ev.Id == request.EventId && ev.BotInstanceId == botId, ct);
+            .FirstOrDefaultAsync(ev => ev.Id == request.EventId && ev.BotInstanceId == effectiveBotId, ct);
 
         if (e is null)
         {
@@ -152,6 +170,17 @@ public sealed class GetEventHandler(IAppDbContext db, ICurrentContext ctx)
             e.Guides.OrderBy(g => g.SortOrder)
                 .Select(g => new GuideSectionViewDto(g.Id, g.Title, g.ContentText))
                 .ToList());
+    }
+
+    /// <summary>
+    /// If this bot is a client bot (has AdminBotInstanceId), return the admin bot's Id
+    /// so events created by admin are visible to the client bot.
+    /// </summary>
+    private async Task<Guid> ResolveEventBotIdAsync(Guid botId, CancellationToken ct)
+    {
+        var bot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.Id == botId && b.DeletedAt == null, ct);
+        return bot?.AdminBotInstanceId ?? botId;
     }
 }
 

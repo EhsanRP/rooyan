@@ -89,8 +89,11 @@ public sealed record DiscountDto(
     Domain.Enums.DiscountScopeType ScopeType,
     Domain.Enums.DiscountApplicabilityType Applicability,
     Guid? EventId,
+    string? EventName,
     Domain.Enums.DiscountValueType DiscountType,
     long Value,
     DateTimeOffset? ValidFrom,
     DateTimeOffset? ExpiresAt,
-    bool IsActive);
+    bool IsActive,
+    int UsageCount,
+    long TotalSavedAmount);

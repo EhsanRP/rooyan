@@ -1023,6 +1023,14 @@ public sealed partial class AdminDispatcher(
                 }
                 await ShowDiscountListAsync(chatId);
                 break;
+            case var d when d.StartsWith("ddetail:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowDiscountDetailAsync(chatId, int.Parse(d[8..]));
+                break;
+            case var d when d.StartsWith("ddel:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await DeleteDiscountAsync(chatId, int.Parse(d[5..]));
+                break;
             case "setpay":
                 await bot.AnswerCallbackQuery(callback.Id);
                 await ShowPayAdminAsync(chatId);

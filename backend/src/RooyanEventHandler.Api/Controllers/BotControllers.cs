@@ -239,12 +239,18 @@ public sealed class DiscountsController(IMediator mediator) : ControllerBase
         => Ok(await mediator.Send(new ListDiscountsQuery(), ct));
 
     /// <summary>Disables a discount; existing invoices keep their snapshots.</summary>
-    /// <param name="id">Discount id.</param>
-    /// <param name="ct">Cancellation.</param>
     [HttpPost("{id:guid}/disable")]
     public async Task<IActionResult> Disable(Guid id, CancellationToken ct)
     {
         await mediator.Send(new DisableDiscountCommand(id), ct);
+        return NoContent();
+    }
+
+    /// <summary>Hard-deletes a discount code.</summary>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteDiscountCommand(id), ct);
         return NoContent();
     }
 }

@@ -113,9 +113,10 @@ public sealed class CreateDiscountHandler(
     }
 
     /// <summary>Maps an entity to its DTO shape (used by several handlers here).</summary>
-    internal static DiscountDto ToDto(Discount d) =>
-        new(d.Id, d.Code, d.ScopeType, d.Applicability, d.EventId,
-            d.DiscountType, d.Value, d.ValidFrom, d.ExpiresAt, d.IsActive);
+    internal static DiscountDto ToDto(Discount d, int usageCount = 0, long totalSaved = 0, string? eventName = null) =>
+        new(d.Id, d.Code, d.ScopeType, d.Applicability, d.EventId, eventName,
+            d.DiscountType, d.Value, d.ValidFrom, d.ExpiresAt, d.IsActive,
+            usageCount, totalSaved);
 }
 
 /// <summary>Lists discounts of the tenant (paginated by caller).</summary>
@@ -131,12 +132,36 @@ public sealed class ListDiscountsHandler(IAppDbContext db, ICurrentContext ctx)
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
-        return await db.Discounts
+        var discounts = await db.Discounts
             .AsNoTracking()
-            .Where(d => d.BotInstanceId == botId)
+            .Where(d => d.BotInstanceId == botId && d.DeletedAt == null)
             .OrderByDescending(d => d.CreatedAt)
-            .Select(d => CreateDiscountHandler.ToDto(d))
             .ToListAsync(ct);
+
+        var discountIds = discounts.Select(d => d.Id).ToList();
+
+        var redemptionStats = await db.DiscountRedemptions
+            .AsNoTracking()
+            .Where(r => discountIds.Contains(r.DiscountId))
+            .GroupBy(r => r.DiscountId)
+            .Select(g => new { DiscountId = g.Key, Count = g.Count(), Total = g.Sum(r => r.Amount) })
+            .ToListAsync(ct);
+
+        var statsMap = redemptionStats.ToDictionary(r => r.DiscountId, r => (r.Count, r.Total));
+
+        // Resolve event names for specific-event discounts
+        var eventIds = discounts.Where(d => d.EventId.HasValue).Select(d => d.EventId!.Value).Distinct().ToList();
+        var eventNames = await db.Events
+            .AsNoTracking()
+            .Where(e => eventIds.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id, e => e.Name, ct);
+
+        return discounts.Select(d =>
+        {
+            statsMap.TryGetValue(d.Id, out var stats);
+            var eventName = d.EventId.HasValue && eventNames.TryGetValue(d.EventId.Value, out var name) ? name : null;
+            return CreateDiscountHandler.ToDto(d, stats.Count, stats.Total, eventName);
+        }).ToList();
     }
 }
 
@@ -168,6 +193,39 @@ public sealed class DisableDiscountHandler(
 
         AuditWriter.Add(db, now.UtcNow, botId, ctx.ActorType, ctx.ActorId,
             "Discount.Disable", "Discount", discount.Id, success: true);
+
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>Hard-deletes a discount code and its redemptions.</summary>
+public sealed record DeleteDiscountCommand(Guid DiscountId) : ICommand, IAdminRequest;
+
+/// <summary>Removes the discount and all linked redemptions.</summary>
+public sealed class DeleteDiscountHandler(
+    IAppDbContext db,
+    ICurrentContext ctx,
+    IDateTime now) : IRequestHandler<DeleteDiscountCommand>
+{
+    public async Task Handle(DeleteDiscountCommand request, CancellationToken ct)
+    {
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        AdminGuard.EnsureBotAdmin(ctx);
+
+        var discount = await db.Discounts
+            .FirstOrDefaultAsync(d => d.Id == request.DiscountId && d.BotInstanceId == botId, ct)
+            ?? throw new NotFoundException(nameof(Discount), request.DiscountId);
+
+        // Remove redemptions first
+        var redemptions = await db.DiscountRedemptions
+            .Where(r => r.DiscountId == discount.Id)
+            .ToListAsync(ct);
+        db.DiscountRedemptions.RemoveRange(redemptions);
+
+        db.Discounts.Remove(discount);
+
+        AuditWriter.Add(db, now.UtcNow, botId, ctx.ActorType, ctx.ActorId,
+            "Discount.Delete", "Discount", discount.Id, success: true);
 
         await db.SaveChangesAsync(ct);
     }

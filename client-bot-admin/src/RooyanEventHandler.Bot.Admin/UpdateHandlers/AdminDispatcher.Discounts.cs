@@ -40,7 +40,7 @@ public sealed partial class AdminDispatcher
         await bot.SendMessage(chatId, S("disc_code_prompt"), replyMarkup: CancelKeyboard());
     }
 
-    /// <summary>Lists codes with disable buttons for active ones.</summary>
+    /// <summary>Lists codes with disable/delete buttons for active ones.</summary>
     private async Task ShowDiscountListAsync(long chatId)
     {
         var list = await api.GetAsync<List<DiscountDto>>("api/discounts",
@@ -59,19 +59,69 @@ public sealed partial class AdminDispatcher
             var scope = d.ScopeType == DiscountScopeType.Public
                 ? S("disc_scope_public") : S("disc_scope_personal");
             var type = d.DiscountType == DiscountValueType.Percentage
-                ? $"{d.Value}%" : S("disc_type_fixed");
+                ? $"{d.Value}%" : $"{d.Value:N0} ریال";
             var state = d.IsActive ? "🟢" : "⚪️";
 
             var row = new List<InlineKeyboardButton>();
+            row.Add(InlineKeyboardButton.WithCallbackData(S("disc_detail_btn"), $"ddetail:{i}"));
             if (d.IsActive)
             {
                 row.Add(InlineKeyboardButton.WithCallbackData(S("disc_disable_btn"), $"ddisable:{i}"));
             }
+            row.Add(InlineKeyboardButton.WithCallbackData(S("disc_delete_btn"), $"ddel:{i}"));
 
             await bot.SendMessage(chatId,
-                $"{state} 🎟 {d.Code} — {type}\n{scope}",
-                replyMarkup: new InlineKeyboardMarkup([row]));
+                $"{state} 🎟 {d.Code} — {type}\n{scope} | مصرف: {d.UsageCount}",
+                replyMarkup: new InlineKeyboardMarkup([row.ToArray()]));
         }
+    }
+
+    /// <summary>Shows discount detail card.</summary>
+    private async Task ShowDiscountDetailAsync(long chatId, int idx)
+    {
+        var c = conversations.For(chatId);
+        if (idx < 0 || idx >= c.DiscountCache.Count)
+            return;
+
+        var d = c.DiscountCache[idx];
+        var scope = d.ScopeType == DiscountScopeType.Public
+            ? S("disc_scope_public") : S("disc_scope_personal");
+        var type = d.DiscountType == DiscountValueType.Percentage
+            ? $"٪ درصدی ({d.Value}%)" : $"مبلغ ثابت ({d.Value:N0} ریال)";
+        var eventText = d.Applicability == Domain.Enums.DiscountApplicabilityType.SpecificEvent
+            ? (d.EventName ?? "نامشخص")
+            : S("disc_event_all");
+        var status = d.IsActive ? S("disc_detail_active") : S("disc_detail_inactive");
+        var validFrom = d.ValidFrom.HasValue ? d.ValidFrom.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "—";
+        var expires = d.ExpiresAt.HasValue ? d.ExpiresAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "—";
+
+        var text = $"""
+            {status}
+            {S("disc_detail_code", d.Code)}
+            {S("disc_detail_type", type)}
+            {S("disc_detail_scope", scope)}
+            {S("disc_detail_event", eventText)}
+            {S("disc_detail_valid_from", validFrom)}
+            {S("disc_detail_expires", expires)}
+            {S("disc_detail_usage", d.UsageCount)}
+            {S("disc_detail_saved", d.TotalSavedAmount.ToString("N0"))}
+            """;
+
+        await bot.SendMessage(chatId, text);
+    }
+
+    /// <summary>Hard-deletes a discount code.</summary>
+    private async Task DeleteDiscountAsync(long chatId, int idx)
+    {
+        var c = conversations.For(chatId);
+        if (idx < 0 || idx >= c.DiscountCache.Count)
+            return;
+
+        var d = c.DiscountCache[idx];
+        await api.DeleteAsync($"api/discounts/{d.Id}", actorTelegramId: chatId, isAdmin: true);
+        c.DiscountCache.RemoveAt(idx);
+        await bot.SendMessage(chatId, S("disc_deleted"));
+        await ShowDiscountListAsync(chatId);
     }
 
     /// <summary>Creates the code via the API after all prompts complete.</summary>
