@@ -209,6 +209,9 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AdminBotInstanceId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("BotTokenEncrypted")
                         .IsRequired()
                         .HasColumnType("text");
@@ -241,6 +244,8 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AdminBotInstanceId");
 
                     b.HasIndex("BotUsername")
                         .IsUnique()
@@ -1658,11 +1663,18 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("RooyanEventHandler.Domain.Entities.BotInstance", b =>
                 {
+                    b.HasOne("RooyanEventHandler.Domain.Entities.BotInstance", "AdminBotInstance")
+                        .WithMany()
+                        .HasForeignKey("AdminBotInstanceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("RooyanEventHandler.Domain.Entities.Customer", "Customer")
                         .WithMany("BotInstances")
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AdminBotInstance");
 
                     b.Navigation("Customer");
                 });

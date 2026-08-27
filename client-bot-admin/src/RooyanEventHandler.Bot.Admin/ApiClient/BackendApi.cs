@@ -5,8 +5,10 @@ using RooyanEventHandler.Contracts.Events;
 
 namespace RooyanEventHandler.Bot.Admin.ApiClient;
 
-/// <summary>
-/// Thin typed wrapper over the central backend REST API.
+/// <summary>DTO for client bot username response.</summary>
+public sealed record ClientBotDto(string BotUsername);
+
+/// <summary>Thin typed wrapper over the central backend REST API.
 /// Every call carries the tenant credential pair plus the ACTING Telegram user
 /// identity so the server can authorize server-side (spec §4/§23).
 /// </summary>
@@ -53,6 +55,21 @@ public sealed class AdminApi(HttpClient http, IConfigurationHolder config)
             request.Content = JsonContent.Create(body);
             return request;
         });
+
+    /// <summary>Gets the paired client bot username from the backend.</summary>
+    public async Task<string?> GetClientBotUsernameAsync()
+    {
+        try
+        {
+            var result = await GetAsync<ClientBotDto>("api/bots/me/client-bot", actorTelegramId: 0, isAdmin: true);
+            return result?.BotUsername;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private HttpRequestMessage BuildRequest(HttpMethod method, string url, long actorTelegramId, bool isAdmin)
     {
         var request = new HttpRequestMessage(method, url);
@@ -78,6 +95,11 @@ public sealed class AdminApi(HttpClient http, IConfigurationHolder config)
             throw new AdminApiException(
                 (int)response.StatusCode,
                 $"{request.Method} {request.RequestUri} | client={sentClientId} actor={sentActor} | body={body}");
+        }
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+        {
+            return default;
         }
 
         return await response.Content.ReadFromJsonAsync<T>();

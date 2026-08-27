@@ -168,6 +168,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.HasOne(x => x.Customer)
              .WithMany(c => c.BotInstances)
              .HasForeignKey(x => x.CustomerId);
+            b.HasOne(x => x.AdminBotInstance)
+             .WithMany()
+             .HasForeignKey(x => x.AdminBotInstanceId)
+             .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<BotCredential>(b =>

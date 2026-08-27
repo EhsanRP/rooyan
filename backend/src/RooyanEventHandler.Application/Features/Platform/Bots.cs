@@ -27,6 +27,12 @@ public sealed record ProvisionBotCommand : ICommand<ProvisionBotResult>
 
     /// <summary>Initial subscription plan code.</summary>
     public string InitialPlanCode { get; init; } = "TRIAL";
+
+    /// <summary>
+    /// For client bots: the BotInstanceId of the paired admin bot.
+    /// Null for admin bots and standalone bots.
+    /// </summary>
+    public Guid? AdminBotInstanceId { get; init; }
 }
 
 /// <summary>Provisioning result including one-time credential pair for the deployed bot process.</summary>
@@ -94,7 +100,7 @@ public sealed class ProvisionBotHandler(
             db.Customers.Add(customer);
         }
 
-        var bot = new BotInstance
+var bot = new BotInstance
         {
             CustomerId = customer.Id,
             Name = request.Name.Trim(),
@@ -103,7 +109,8 @@ public sealed class ProvisionBotHandler(
             // store the prefix segment which is unique per bot anyway.
             TelegramBotId = botUsername,
             BotTokenEncrypted = protector.Protect(request.BotToken),
-            Status = BotInstanceStatus.Active
+            Status = BotInstanceStatus.Active,
+            AdminBotInstanceId = request.AdminBotInstanceId
         };
         db.BotInstances.Add(bot);
 
@@ -246,5 +253,31 @@ public sealed class SetBotStatusHandler(
         await db.SaveChangesAsync(ct);
     }
 }
+
+/// <summary>Returns the client (user-facing) bot username for the current admin bot (GET /api/bots/me/client-bot).</summary>
+public sealed record GetClientBotQuery : IQuery<ClientBotDto?>;
+
+/// <summary>Result containing the client bot's username.</summary>
+public sealed record ClientBotDto(string BotUsername);
+
+/// <summary>
+/// Looks up the client bot linked to the calling admin bot via AdminBotInstanceId.
+/// Returns null if no client bot is linked.
+/// </summary>
+public sealed class GetClientBotHandler(IAppDbContext db, ICurrentContext ctx)
+    : IRequestHandler<GetClientBotQuery, ClientBotDto?>
+{
+    /// <inheritdoc />
+    public async Task<ClientBotDto?> Handle(GetClientBotQuery request, CancellationToken ct)
+    {
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+
+        var clientBot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.AdminBotInstanceId == botId && b.DeletedAt == null, ct);
+
+        return clientBot is null ? null : new ClientBotDto(clientBot.BotUsername);
+    }
+}
+
 
 

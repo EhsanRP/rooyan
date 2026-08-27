@@ -5,6 +5,7 @@ using RooyanEventHandler.Application.Features.Broadcasts;
 using RooyanEventHandler.Application.Features.Discounts;
 using RooyanEventHandler.Application.Features.Participants;
 using RooyanEventHandler.Application.Features.Payments;
+using RooyanEventHandler.Application.Features.Platform;
 using RooyanEventHandler.Application.Features.Registrations;
 using RooyanEventHandler.Application.Features.Settings;
 using RooyanEventHandler.Application.Features.Statistics;
@@ -340,6 +341,23 @@ public sealed class PublicController(IMediator mediator) : ControllerBase
     [HttpGet("channels")]
     public async Task<IActionResult> Channels(CancellationToken ct)
         => Ok(await mediator.Send(new RooyanEventHandler.Application.Features.Public.ListChannelsQuery(), ct));
+}
+
+/// <summary>Bot info endpoints for tenant bots.</summary>
+[ApiController]
+[Route("api/bots")]
+[Authorize(Policy = "BotScope")]
+public sealed class BotInfoController(IMediator mediator) : ControllerBase
+{
+    /// <summary>Returns the paired client bot username for the calling admin bot.</summary>
+    [HttpGet("me/client-bot")]
+    [ProducesResponseType(typeof(ClientBotDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> GetClientBot(CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetClientBotQuery(), ct);
+        return result is null ? NoContent() : Ok(result);
+    }
 }
 
 

@@ -24,7 +24,6 @@ public sealed partial class AdminDispatcher(
     AdminApi api,
     AdminConversationStore conversations,
     AdminGate gate,
-    IConfigurationHolder configHolder,
     ILogger<AdminDispatcher> logger)
 {
     private const int PageSize = 6;
@@ -510,21 +509,11 @@ public sealed partial class AdminDispatcher(
 
         var e = c.EventCache[idx];
 
-        // Validate link components
-        var botUsername = configHolder.BotUsername;
-        if (string.IsNullOrWhiteSpace(botUsername))
-        {
-            await bot.SendMessage(chatId, "❌ BotUsername در تنظیمات ربات ادمین ست نشده. در منوی Settings ست کنید.");
-            return;
-        }
-
         if (string.IsNullOrWhiteSpace(e.DeepLinkToken))
         {
             await bot.SendMessage(chatId, "❌ DeepLinkToken رویداد خالی است. رویداد را مجدداً باز کنید.");
             return;
         }
-
-        var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
 
         await bot.SendMessage(chatId,
             $"{StatusIcon(e.Status)} {e.Name}\n🗓 {e.DateText} {e.TimeText}\n👥 {e.OccupiedCount}/{(e.IsUnlimitedCapacity ? "∞" : e.Capacity)}",
@@ -548,7 +537,7 @@ public sealed partial class AdminDispatcher(
         }
 
         var e = c.EventCache[idx];
-        var botUsername = configHolder.BotUsername;
+        var botUsername = await api.GetClientBotUsernameAsync();
         if (string.IsNullOrWhiteSpace(botUsername) || string.IsNullOrWhiteSpace(e.DeepLinkToken))
         {
             await bot.SendMessage(chatId, "❌ اطلاعات لینک ناقص است.");
@@ -586,9 +575,14 @@ public sealed partial class AdminDispatcher(
         var methods = await api.GetAsync<List<RooyanEventHandler.Contracts.Payments.PaymentMethodDto>>(
             "api/payments/methods", actorTelegramId: chatId, isAdmin: true) ?? [];
 
+        var clientBotUsername = await api.GetClientBotUsernameAsync();
+        var deepLink = string.IsNullOrEmpty(clientBotUsername)
+            ? "(لینک در دسترس نیست)"
+            : $"https://t.me/{clientBotUsername}?start=event_{result!.DeepLinkToken}";
+
         await bot.SendMessage(chatId,
             S("evt_created") + "\n" + S("evt_deeplink") +
-            $"\nhttps://t.me/{configHolder.BotUsername}?start=event_{result!.DeepLinkToken}");
+            $"\n{deepLink}");
 
         if (methods.Count == 0)
         {
