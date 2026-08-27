@@ -427,29 +427,24 @@ public sealed class UpdateDispatcher(
         var chatId = callback.Message!.Chat.Id;
         var c = conversations.For(chatId);
 
-        var invoice = await api.PostAsync<InvoiceCreatedResult>("api/registrations/confirm",
-            new { RegistrationId = c.RegistrationId }, actorTelegramId: chatId);
-
         await bot.AnswerCallbackQuery(callback.Id);
 
-        if (invoice is null)
-        {
-            await CancelAsync(chatId, c);
-            return;
-        }
-
-        c.InvoiceId = invoice.InvoiceId;
+        // Apply discount first (if any), then confirm
         c.Step = FlowStep.Discount;
 
-        // Spec §11.2 step 6: show payment methods at this point.
         var methods = await api.GetAsync<List<PaymentMethodDto>>("api/payments/methods") ?? [];
         var methodLines = methods.Count == 0
-            ? "\n💳 روش پرداختی ثبت نشده است."
+            ? ""
             : "\n" + string.Join("\n", methods.Select(m =>
                 $"💳 {m.Title} — {m.BankName}\n🔢 {m.CardNumber}"));
 
+        var keyboard = new InlineKeyboardMarkup([
+            [InlineKeyboardButton.WithCallbackData("خیر", "disc-skip")]
+        ]);
+
         await bot.SendMessage(chatId,
-            $"🧾 فاکتور ساخته شد.\n💵 مبلغ: {Ui.FormatPrice(invoice.FinalAmount)} ریال\n⏰ مهلت: {invoice.ExpiresAt:HH:mm}\n{methodLines}\n\n🎟 کد تخفیف دارید؟ کد را بفرستید یا «خیر» را انتخاب کنید.");
+            $"👥 تعداد نفرات ثبت شد.{methodLines}\n\n🎟 کد تخفیف دارید؟ کد را بفرستید یا روی «خیر» کلیک کنید.",
+            replyMarkup: keyboard);
     }
 
     private async Task ApplyDiscountAsync(long chatId, Conversation c, string code)
@@ -471,11 +466,34 @@ public sealed class UpdateDispatcher(
                 await bot.SendMessage(chatId, S("discount_invalid"));
                 return; // stay on Discount step
             }
+            catch (BackendApiException ex) when (ex.Status == 409)
+            {
+                // Invalid state - registration already confirmed, skip to receipt
+            }
         }
 
+        // Now confirm the registration (create invoice)
+        var invoice = await api.PostAsync<InvoiceCreatedResult>("api/registrations/confirm",
+            new { RegistrationId = c.RegistrationId }, actorTelegramId: chatId);
+
+        if (invoice is null)
+        {
+            await bot.SendMessage(chatId, S("reg_failed"));
+            conversations.Clear(chatId);
+            return;
+        }
+
+        c.InvoiceId = invoice.InvoiceId;
         c.Step = FlowStep.Receipt;
+
+        var methods = await api.GetAsync<List<PaymentMethodDto>>("api/payments/methods") ?? [];
+        var methodLines = methods.Count == 0
+            ? "\n💳 روش پرداختی ثبت نشده است."
+            : "\n" + string.Join("\n", methods.Select(m =>
+                $"💳 {m.Title} — {m.BankName}\n🔢 {m.CardNumber}"));
+
         await bot.SendMessage(chatId,
-            "💳 پس از واریز، تصویر رسید را ارسال کنید.\n📷 یک عکس یا یک آلبوم عکس پذیرفته می‌شود.",
+            $"🧾 فاکتور ساخته شد.\n💵 مبلغ: {Ui.FormatPrice(invoice.FinalAmount)} ریال\n⏰ مهلت: {invoice.ExpiresAt:HH:mm}\n{methodLines}\n\n💳 پس از واریز، تصویر رسید را ارسال کنید.",
             replyMarkup: new ReplyKeyboardRemove());
     }
 
@@ -603,6 +621,14 @@ public sealed class UpdateDispatcher(
 
             case "confirm":
                 await ConfirmAsync(callback);
+                break;
+
+            case "disc-skip":
+                await bot.AnswerCallbackQuery(callback.Id);
+                {
+                    var cSkip = conversations.For(chatId);
+                    await ApplyDiscountAsync(chatId, cSkip, "خیر");
+                }
                 break;
 
             case "cancel-flow":
