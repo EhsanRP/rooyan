@@ -360,7 +360,7 @@ public sealed class UpdateDispatcher(
         c.Main = new ParticipantInputDto(string.Empty, string.Empty, string.Empty);
 
         await bot.AnswerCallbackQuery(callback.Id);
-        await bot.SendMessage(chatId, S("reg_step1"), replyMarkup: new ForceReplyMarkup());
+        await bot.SendMessage(chatId, S("reg_step1"), replyMarkup: CancelKeyboard());
     }
 
     private async Task CompanionCountAsync(long chatId, Conversation c, string text)

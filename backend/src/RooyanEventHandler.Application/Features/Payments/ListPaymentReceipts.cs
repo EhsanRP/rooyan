@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 
 namespace RooyanEventHandler.Application.Features.Payments;
 
@@ -22,12 +23,14 @@ public sealed class ListPaymentReceiptsHandler(IAppDbContext db, ICurrentContext
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         // PaymentReceiptFile has no back-navigation to its submission — join explicitly.
         return await (from f in db.ReceiptFiles
                       join s in db.ReceiptSubmissions on f.SubmissionId equals s.Id
                       where f.DeletedAt == null &&
                             s.PaymentId == request.PaymentId &&
-                            s.BotInstanceId == botId
+                            clientBotIds.Contains(s.BotInstanceId)
                       orderby s.SubmittedAt, f.SortOrder
                       select f.TelegramFileId)
             .ToListAsync(ct);

@@ -19,6 +19,7 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
 {
     private readonly AppDbContext _db;
     private readonly Guid _botId = Guid.NewGuid();
+    private readonly Guid _clientBotId = Guid.NewGuid();
     private readonly ICurrentContext _ctx = Substitute.For<ICurrentContext>();
 
     public AdminAndPublicQueriesTests()
@@ -33,6 +34,21 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
         _ctx.ActorId.Returns("42");
         _ctx.TelegramUserId.Returns(42);
         _ctx.IsPlatformScope.Returns(false);
+
+        // Seed a client bot linked to _botId (admin bot) so queries via AdminBotInstanceId work.
+        _db.BotInstances.Add(new BotInstance
+        {
+            Id = _clientBotId,
+            AdminBotInstanceId = _botId,
+            BotUsername = "test_client_bot",
+            Status = BotInstanceStatus.Active
+        });
+        _db.BotInstances.Add(new BotInstance
+        {
+            Id = _botId,
+            BotUsername = "test_admin_bot",
+            Status = BotInstanceStatus.Active
+        });
     }
 
     [Fact]
@@ -66,7 +82,7 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
         var user = NewUser("Ali", "Rezaei");
         var registration = new Registration
         {
-            BotInstanceId = _botId, EventId = Guid.NewGuid(),
+            BotInstanceId = _clientBotId, EventId = Guid.NewGuid(),
             BotUserId = user.Id, ParticipantCount = 1
         };
 
@@ -75,13 +91,13 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
         _db.RegistrationEditRequests.AddRange(
             new RegistrationEditRequest
             {
-                BotInstanceId = _botId, RegistrationId = registration.Id,
+                BotInstanceId = _clientBotId, RegistrationId = registration.Id,
                 RequestedByBotUserId = user.Id,
                 Status = RegistrationEditRequestStatus.Pending
             },
             new RegistrationEditRequest
             {
-                BotInstanceId = _botId, RegistrationId = registration.Id,
+                BotInstanceId = _clientBotId, RegistrationId = registration.Id,
                 RequestedByBotUserId = user.Id,
                 Status = RegistrationEditRequestStatus.Approved
             });
@@ -105,7 +121,7 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
             var user = NewUser($"U{i}", "Test");
             var reg = new Registration
             {
-                BotInstanceId = _botId, EventId = @event.Id,
+                BotInstanceId = _clientBotId, EventId = @event.Id,
                 BotUserId = user.Id, ParticipantCount = 2,
                 Status = RegistrationStatus.Confirmed
             };
@@ -114,7 +130,7 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
             {
                 var person = new Person
                 {
-                    BotInstanceId = _botId,
+                    BotInstanceId = _clientBotId,
                     FirstName = $"F{i}{position}",
                     LastName = "L",
                     PhoneNumberNormalized = $"09120000{i}{position}"
@@ -223,26 +239,26 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
 
     private BotUser NewUser(string first, string last) => new()
     {
-        BotInstanceId = _botId,
+        BotInstanceId = _clientBotId,
         TelegramUserId = Random.Shared.Next(1000, 999999),
         FirstName = first, LastName = last
     };
 
     private Domain.Entities.Event NewEvent(string name) => new()
     {
-        BotInstanceId = _botId, Name = name,
+        BotInstanceId = _clientBotId, Name = name,
         Capacity = 100, IsUnlimitedCapacity = false
     };
 
     private Registration NewRegistration(BotUser user, Domain.Entities.Event @event) => new()
     {
-        BotInstanceId = _botId, EventId = @event.Id,
+        BotInstanceId = _clientBotId, EventId = @event.Id,
         BotUserId = user.Id, ParticipantCount = 1
     };
 
     private Payment NewPayment(Registration registration, PaymentStatus status) => new()
     {
-        BotInstanceId = _botId, RegistrationId = registration.Id,
+        BotInstanceId = _clientBotId, RegistrationId = registration.Id,
         InvoiceId = Guid.NewGuid(), Amount = 500_000, Status = status
     };
 

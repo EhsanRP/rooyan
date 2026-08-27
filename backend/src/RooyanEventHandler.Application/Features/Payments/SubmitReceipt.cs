@@ -119,9 +119,16 @@ public sealed class SubmitReceiptHandler(
         registration.Status = RegistrationStatus.ReceiptSubmitted;
 
         // Notify ALL active admins (spec §12: PaymentReview audience).
+        // Resolve admin bot ID — BotAdmins are stored under the admin bot, not the client bot.
+        var adminBotId = await db.BotInstances
+            .Where(b => b.Id == botId && b.AdminBotInstanceId != null)
+            .Select(b => b.AdminBotInstanceId!.Value)
+            .FirstOrDefaultAsync(ct);
+        var notifyBotId = adminBotId != Guid.Empty ? adminBotId : botId;
+
         db.Notifications.Add(new Notification
         {
-            BotInstanceId = botId,
+            BotInstanceId = notifyBotId,
             NotificationKey = "PaymentReview",
             RecipientScope = RecipientScopeType.AllAdmins,
             RecipientId = null,

@@ -12,6 +12,15 @@ using RooyanEventHandler.Domain.Enums;
 
 namespace RooyanEventHandler.Application.Features.Admin;
 
+/// <summary>Resolves all client bot IDs linked to an admin bot for cross-tenant queries.</summary>
+internal static class ClientBotResolver
+{
+    public static IQueryable<Guid> GetClientBotIds(IAppDbContext db, Guid adminBotId) =>
+        db.BotInstances
+            .Where(b => b.AdminBotInstanceId == adminBotId && b.DeletedAt == null)
+            .Select(b => b.Id);
+}
+
 /// <summary>Receipts awaiting review (spec §12 PaymentReview → admin bot menu).</summary>
 public sealed record ListPendingPaymentsQuery : IQuery<List<PendingPaymentDto>>, IAdminRequest;
 
@@ -26,11 +35,14 @@ public sealed class ListPendingPaymentsHandler(IAppDbContext db, ICurrentContext
         AdminGuard.EnsureBotAdmin(ctx);
 
         // Payment has no Registration navigation; join explicitly.
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         return await (from p in db.Payments
                       join r in db.Registrations on p.RegistrationId equals r.Id
                       join e in db.Events on r.EventId equals e.Id
                       join u in db.BotUsers on r.BotUserId equals u.Id
-                      where p.BotInstanceId == botId && p.Status == PaymentStatus.ReceiptSubmitted
+                      where clientBotIds.Contains(p.BotInstanceId)
+                            && p.Status == PaymentStatus.ReceiptSubmitted
                       orderby p.SubmittedAt
                       select new PendingPaymentDto(
                           p.Id,
@@ -84,9 +96,11 @@ public sealed class ListPendingEditRequestsHandler(IAppDbContext db, ICurrentCon
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         return await (from er in db.RegistrationEditRequests
                       join u in db.BotUsers on er.RequestedByBotUserId equals u.Id
-                      where er.BotInstanceId == botId && er.Status == RegistrationEditRequestStatus.Pending
+                      where clientBotIds.Contains(er.BotInstanceId) && er.Status == RegistrationEditRequestStatus.Pending
                       orderby er.CreatedAt
                       select new PendingEditRequestDto(
                           er.Id,
@@ -119,9 +133,11 @@ public sealed class ListEventParticipantsHandler(IAppDbContext db, ICurrentConte
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         var query = db.RegistrationParticipants
             .AsNoTracking()
-            .Where(rp => rp.Registration.BotInstanceId == botId &&
+            .Where(rp => clientBotIds.Contains(rp.Registration.BotInstanceId) &&
                          rp.Registration.EventId == request.EventId &&
                          rp.DeletedAt == null);
 
