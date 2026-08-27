@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Contracts.Common;
 using RooyanEventHandler.Domain.Entities;
 
@@ -41,9 +42,11 @@ public sealed class SearchParticipantsHandler(IAppDbContext db, ICurrentContext 
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         var query = db.RegistrationParticipants
             .AsNoTracking()
-            .Where(rp => rp.Registration.BotInstanceId == botId && rp.DeletedAt == null);
+            .Where(rp => clientBotIds.Contains(rp.Registration.BotInstanceId) && rp.DeletedAt == null);
 
         if (request.EventId is { } eventId)
         {

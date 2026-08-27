@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
 
@@ -63,8 +64,10 @@ public sealed class CreatePersonalDiscountHandler(
         var byTelegram = request.TelegramUserId is not null && request.TelegramUserId.Value > 0;
         var username = request.Username?.TrimStart('@');
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         var user = await db.BotUsers.FirstOrDefaultAsync(u =>
-            u.BotInstanceId == botId && u.DeletedAt == null &&
+            clientBotIds.Contains(u.BotInstanceId) && u.DeletedAt == null &&
             (byTelegram
                 ? u.TelegramUserId == request.TelegramUserId!.Value
                 : u.Username == username), ct);

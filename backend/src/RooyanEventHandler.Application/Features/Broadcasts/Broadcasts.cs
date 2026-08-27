@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Application.Features.Events;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
@@ -143,11 +144,12 @@ public sealed class BroadcastHandlers(
         BroadcastType type, Guid? eventId, CancellationToken ct)
     {
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
 
         if (type == BroadcastType.AllUsers)
         {
             return await db.BotUsers
-                .Where(u => u.BotInstanceId == botId && !u.IsAdminBlocked && !u.IsTelegramBlocked)
+                .Where(u => clientBotIds.Contains(u.BotInstanceId) && !u.IsAdminBlocked && !u.IsTelegramBlocked)
                 .Select(u => new ValueTuple<Guid, long>(u.Id, u.TelegramUserId))
                 .ToListAsync(ct);
         }
@@ -158,7 +160,7 @@ public sealed class BroadcastHandlers(
         }
 
         return await db.Registrations
-            .Where(r => r.BotInstanceId == botId && r.EventId == eventId &&
+            .Where(r => clientBotIds.Contains(r.BotInstanceId) && r.EventId == eventId &&
                         r.Status == RegistrationStatus.Confirmed && !r.BotUser.IsAdminBlocked)
             .Select(r => new ValueTuple<Guid, long>(r.BotUserId, r.BotUser.TelegramUserId))
             .Distinct()

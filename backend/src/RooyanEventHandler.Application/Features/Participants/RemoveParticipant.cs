@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
 using RooyanEventHandler.Domain.Rules;
@@ -41,12 +42,14 @@ public sealed class RemoveParticipantHandler(
         AdminGuard.EnsureBotAdmin(ctx);
         var adminId = Guid.Parse(ctx.ActorId!);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         var participant = await db.RegistrationParticipants
             .Include(rp => rp.Registration)
             .Include(rp => rp.Person)
             .FirstOrDefaultAsync(rp => rp.Id == request.RegistrationParticipantId &&
                                        rp.RegistrationId == request.RegistrationId &&
-                                       rp.Registration.BotInstanceId == botId, ct)
+                                       clientBotIds.Contains(rp.Registration.BotInstanceId), ct)
             ?? throw new NotFoundException(nameof(RegistrationParticipant), request.RegistrationParticipantId);
 
         var registration = participant.Registration;

@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Contracts.Statistics;
 using RooyanEventHandler.Domain.Enums;
 using RooyanEventHandler.Domain.Rules;
@@ -25,20 +26,22 @@ public sealed class GetStatisticsHandler(IAppDbContext db, ICurrentContext ctx)
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         // Income: approved payments minus recorded refunds (spec §5.5).
         var approved = await db.Payments
-            .Where(p => p.BotInstanceId == botId && p.Status == PaymentStatus.Approved)
+            .Where(p => clientBotIds.Contains(p.BotInstanceId) && p.Status == PaymentStatus.Approved)
             .SumAsync(p => (long?)p.Amount, ct) ?? 0;
 
         var refunds = await db.RefundRecords
-            .Where(r => r.BotInstanceId == botId && r.IsRefunded)
+            .Where(r => (r.BotInstanceId == botId || clientBotIds.Contains(r.BotInstanceId)) && r.IsRefunded)
             .SumAsync(r => (long?)r.Amount, ct) ?? 0;
 
         var totalRegistrations = await db.Registrations
-            .CountAsync(r => r.BotInstanceId == botId && r.Status == RegistrationStatus.Confirmed, ct);
+            .CountAsync(r => clientBotIds.Contains(r.BotInstanceId) && r.Status == RegistrationStatus.Confirmed, ct);
 
         var totalEvents = await db.Events
-            .CountAsync(e => e.BotInstanceId == botId && e.DeletedAt == null &&
+            .CountAsync(e => (e.BotInstanceId == botId || clientBotIds.Contains(e.BotInstanceId)) && e.DeletedAt == null &&
                              e.Status != EventStatus.Cancelled, ct);
 
         var average = totalEvents == 0 ? 0 : Math.Round(totalRegistrations / (double)totalEvents, 2);
@@ -62,7 +65,7 @@ public sealed class GetStatisticsHandler(IAppDbContext db, ICurrentContext ctx)
         {
             var query = from redemption in db.DiscountRedemptions
                         join discount in db.Discounts on redemption.DiscountId equals discount.Id
-                        where redemption.BotInstanceId == botId && discount.ScopeType == scope
+                        where clientBotIds.Contains(redemption.BotInstanceId) && discount.ScopeType == scope
                         select redemption.Amount;
 
             var times = await query.CountAsync(token);

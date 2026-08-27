@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Application.Features.Events;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
@@ -54,8 +55,10 @@ public sealed class EditRequestReviewHandlers(
         AdminGuard.EnsureBotAdmin(ctx);
         var adminId = Guid.Parse(ctx.ActorId!);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         var edit = await db.RegistrationEditRequests
-            .FirstOrDefaultAsync(er => er.Id == editRequestId && er.BotInstanceId == botId, ct)
+            .FirstOrDefaultAsync(er => er.Id == editRequestId && clientBotIds.Contains(er.BotInstanceId), ct)
             ?? throw new NotFoundException(nameof(RegistrationEditRequest), editRequestId);
 
         // First-valid-approval-wins: anything not pending is already decided.

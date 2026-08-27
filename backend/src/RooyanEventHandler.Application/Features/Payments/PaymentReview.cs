@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Admin;
 using RooyanEventHandler.Application.Features.Events;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
@@ -57,9 +58,11 @@ public sealed class PaymentReviewHandlers(
 
         var adminId = Guid.Parse(ctx.ActorId!);
 
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
         var payment = await db.Payments
             .Include(p => p.Submissions)
-            .FirstOrDefaultAsync(p => p.Id == paymentId && p.BotInstanceId == botId, ct)
+            .FirstOrDefaultAsync(p => p.Id == paymentId && clientBotIds.Contains(p.BotInstanceId), ct)
             ?? throw new NotFoundException(nameof(Payment), paymentId);
 
         // Idempotent short-circuit for already-reviewed payments.
