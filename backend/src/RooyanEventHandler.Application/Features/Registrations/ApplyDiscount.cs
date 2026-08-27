@@ -41,7 +41,7 @@ public sealed class ApplyDiscountHandler(
             .FirstOrDefaultAsync(r => r.Id == request.RegistrationId && r.BotInstanceId == botId, ct)
             ?? throw new NotFoundException(nameof(Registration), request.RegistrationId);
 
-        if (registration.Status is not (RegistrationStatus.Calculated or RegistrationStatus.DiscountOptional))
+        if (registration.Status is not (RegistrationStatus.CollectCompanions or RegistrationStatus.Calculated or RegistrationStatus.DiscountOptional))
         {
             throw new ConflictException("InvalidState", "Discount can only be applied before invoice creation.");
         }

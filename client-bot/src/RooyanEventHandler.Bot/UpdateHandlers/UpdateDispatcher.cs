@@ -468,7 +468,8 @@ public sealed class UpdateDispatcher(
             }
             catch (BackendApiException ex) when (ex.Status == 409)
             {
-                // Invalid state - registration already confirmed, skip to receipt
+                // Registration already confirmed - discount can't be applied
+                logger.LogWarning("Discount rejected (409) for RegistrationId={RegId}: {Msg}", c.RegistrationId, ex.Message);
             }
         }
 
