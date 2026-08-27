@@ -31,27 +31,25 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
 [Authorize(Policy = "PlatformScope")]
 public sealed class PlatformBotsController(IMediator mediator) : ControllerBase
 {
-    /// <summary>Provisions a new customer bot; returns the ONE-TIME credential pair for its deployment.</summary>
-    /// <param name="command">Provisioning payload.</param>
-    /// <param name="ct">Cancellation.</param>
-    [HttpPost]
+    /// <summary>Provisions a new admin bot.</summary>
+    [HttpPost("admin")]
     [ProducesResponseType(typeof(ProvisionBotResult), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Provision([FromBody] ProvisionBotCommand command, CancellationToken ct)
+    public async Task<IActionResult> ProvisionAdmin([FromBody] ProvisionAdminBotCommand command, CancellationToken ct)
+        => Ok(await mediator.Send(command, ct));
+
+    /// <summary>Provisions a new client bot linked to an admin bot.</summary>
+    [HttpPost("client")]
+    [ProducesResponseType(typeof(ProvisionBotResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ProvisionClient([FromBody] ProvisionClientBotCommand command, CancellationToken ct)
         => Ok(await mediator.Send(command, ct));
 
     /// <summary>Paginated bot list with owner/plan/subscription info (spec §14).</summary>
-    /// <param name="page">1-based page.</param>
-    /// <param name="pageSize">Page size (max 100).</param>
-    /// <param name="ct">Cancellation.</param>
     [HttpGet]
     [ProducesResponseType(typeof(PagedResult<BotInstanceSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
         => Ok(await mediator.Send(new ListBotsQuery { Page = page, PageSize = Math.Min(pageSize, 100) }, ct));
 
     /// <summary>Activates or deactivates a bot.</summary>
-    /// <param name="id">Bot instance id.</param>
-    /// <param name="request">Desired status.</param>
-    /// <param name="ct">Cancellation.</param>
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> SetStatus(Guid id, [FromBody] SetBotStatusRequest request, CancellationToken ct)
     {
