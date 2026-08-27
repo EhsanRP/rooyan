@@ -56,6 +56,10 @@ public sealed class UpdateDispatcher(
         {
             logger.LogWarning(ex, "Backend rejected an update");
         }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Unhandled exception in HandleAsync");
+        }
     }
 
     // ---- Messages -------------------------------------------------------------------
@@ -91,19 +95,19 @@ public sealed class UpdateDispatcher(
             case FlowStep.MainFirstName when text.Length > 0:
                 c.Main = c.Main! with { FirstName = text };
                 c.Step = FlowStep.MainLastName;
-                await SendAsync(chatId, S("reg_step2"));
+                await SendAsync(chatId, S("reg_step2"), CancelKeyboard());
                 break;
 
             case FlowStep.MainLastName:
                 c.Main = c.Main! with { LastName = text };
                 c.Step = FlowStep.MainPhone;
-                await SendAsync(chatId, S("reg_step3"));
+                await SendAsync(chatId, S("reg_step3"), CancelKeyboard());
                 break;
 
             case FlowStep.MainPhone:
                 c.Main = c.Main! with { PhoneNumber = text };
                 c.Step = FlowStep.CompanionsCount;
-                await SendAsync(chatId, S("companions_prompt"));
+                await SendAsync(chatId, S("companions_prompt"), CancelKeyboard());
                 break;
 
             case FlowStep.CompanionsCount:
@@ -113,7 +117,7 @@ public sealed class UpdateDispatcher(
             case FlowStep.CompanionName:
                 c.Companions.Add(new ParticipantInputDto(text, string.Empty, string.Empty));
                 c.Step = FlowStep.CompanionPhone;
-                await SendAsync(chatId, S("companion_phone", c.Companions.Count));
+                await SendAsync(chatId, S("companion_phone", c.Companions.Count), CancelKeyboard());
                 break;
 
             case FlowStep.CompanionPhone:
@@ -122,7 +126,7 @@ public sealed class UpdateDispatcher(
                 if (c.Companions.Count < c.ExpectedCompanions)
                 {
                     c.Step = FlowStep.CompanionName;
-                    await SendAsync(chatId, S("companion_name", c.Companions.Count + 1));
+                    await SendAsync(chatId, S("companion_name", c.Companions.Count + 1), CancelKeyboard());
                 }
                 else
                 {
@@ -363,7 +367,7 @@ public sealed class UpdateDispatcher(
     {
         if (!int.TryParse(text.Trim(), out var count) || count is < 0 or > 9)
         {
-            await bot.SendMessage(chatId, S("companions_bad"));
+            await bot.SendMessage(chatId, S("companions_bad"), replyMarkup: CancelKeyboard());
             return;
         }
 
@@ -375,38 +379,47 @@ public sealed class UpdateDispatcher(
         }
 
         c.Step = FlowStep.CompanionName;
-        await bot.SendMessage(chatId, "همراه ۱ — نام و نام خانوادگی:");
+        await SendAsync(chatId, "همراه ۱ — نام و نام خانوادگی:", CancelKeyboard());
     }
 
     /// <summary>Calls the start endpoint then shows the confirmation summary.</summary>
     private async Task CalculateAsync(long chatId, Conversation c)
     {
-        var result = await api.PostAsync<StartRegistrationResult>("api/registrations",
-            new { EventId = c.EventId, MainParticipant = c.Main, Companions = c.Companions },
-            actorTelegramId: chatId);
-
-        if (result is null)
+        try
         {
-            await bot.SendMessage(chatId, S("reg_failed"));
-            conversations.Clear(chatId);
-            return;
+            var result = await api.PostAsync<StartRegistrationResult>("api/registrations",
+                new { EventId = c.EventId, MainParticipant = c.Main, Companions = c.Companions },
+                actorTelegramId: chatId);
+
+            if (result is null)
+            {
+                await bot.SendMessage(chatId, S("reg_failed"));
+                conversations.Clear(chatId);
+                return;
+            }
+
+            c.RegistrationId = result.RegistrationId;
+            c.Step = FlowStep.Confirm;
+
+            await bot.SendMessage(chatId,
+                $"""
+                 ✅ اطلاعات ثبت شد
+                 👥 تعداد: {result.ParticipantCount} نفر
+                 💵 مبلغ کل: {Ui.FormatPrice(result.OriginalAmount)} ریال
+
+                 تأیید می‌کنید؟
+                 """,
+                replyMarkup: new InlineKeyboardMarkup([
+                    [InlineKeyboardButton.WithCallbackData(S("confirm_btn"), "confirm"),
+                     InlineKeyboardButton.WithCallbackData(S("cancel_btn"), "cancel-flow")]
+                ]));
         }
-
-        c.RegistrationId = result.RegistrationId;
-        c.Step = FlowStep.Confirm;
-
-        await bot.SendMessage(chatId,
-            $"""
-             ✅ اطلاعات ثبت شد
-             👥 تعداد: {result.ParticipantCount} نفر
-             💵 مبلغ کل: {Ui.FormatPrice(result.OriginalAmount)} ریال
-
-             تأیید می‌کنید؟
-             """,
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("confirm_btn"), "confirm"),
-                 InlineKeyboardButton.WithCallbackData(S("cancel_btn"), "cancel-flow")]
-            ]));
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "CalculateAsync failed for chatId={ChatId}", chatId);
+            await bot.SendMessage(chatId, "❌ خطا در محاسبه ثبت‌نام. لطفاً دوباره تلاش کنید.");
+            conversations.Clear(chatId);
+        }
     }
 
     private async Task ConfirmAsync(CallbackQuery callback)
@@ -602,7 +615,8 @@ public sealed class UpdateDispatcher(
     // ---- Small helpers -----------------------------------------------------------------------------
 
     /// <summary>Sends a message and records its id for later cleanup (spec §10 anti-clutter).</summary>
-    private async Task SendAsync(long chatId, string text) => await bot.SendMessage(chatId, text);
+    private async Task SendAsync(long chatId, string text, ReplyMarkup? replyMarkup = null) =>
+        await bot.SendMessage(chatId, text, replyMarkup: replyMarkup);
 
     /// <summary>
     /// Deletes the previous inline menu before showing the next one
