@@ -53,8 +53,12 @@ public sealed class ApplyDiscountHandler(
 
         var code = request.Code.Trim().ToUpperInvariant();
         string? reason = null;
+
+        // Resolve the effective BotInstanceId for client bots (discounts stored under admin bot).
+        var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
+
         var discount = await db.Discounts
-            .FirstOrDefaultAsync(d => d.BotInstanceId == botId && d.DeletedAt == null &&
+            .FirstOrDefaultAsync(d => d.BotInstanceId == effectiveBotId && d.DeletedAt == null &&
                                       d.Code.ToUpper() == code, ct);
 
         if (discount is not null)
@@ -78,6 +82,17 @@ public sealed class ApplyDiscountHandler(
         await db.SaveChangesAsync(ct);
 
         return new ApplyDiscountResult(registration.DiscountAmount, registration.FinalAmount);
+    }
+
+    /// <summary>
+    /// If this bot is a client bot (has AdminBotInstanceId), return the admin bot's Id
+    /// so discounts created by admin are visible to the client bot.
+    /// </summary>
+    private async Task<Guid> ResolveEventBotIdAsync(Guid botId, CancellationToken ct)
+    {
+        var bot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.Id == botId && b.DeletedAt == null, ct);
+        return bot?.AdminBotInstanceId ?? botId;
     }
 }
 
