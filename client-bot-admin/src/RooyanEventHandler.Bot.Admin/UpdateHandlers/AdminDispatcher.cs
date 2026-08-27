@@ -892,6 +892,11 @@ public sealed partial class AdminDispatcher(
                 await ShowEventManageAsync(chatId, int.Parse(d[4..]));
                 break;
 
+            case var d when d.StartsWith("evtlink:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await SendEventLinkAsync(chatId, int.Parse(d[8..]));
+                break;
+
             case var d when d.StartsWith("evcomplete:"):
                 await bot.AnswerCallbackQuery(callback.Id, S("evt_completed"));
                 await CompleteCachedEventAsync(chatId, c, int.Parse(d[11..]), cancel: false);
