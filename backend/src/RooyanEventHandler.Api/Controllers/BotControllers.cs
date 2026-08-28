@@ -94,6 +94,11 @@ public sealed class PaymentsController(IMediator mediator) : ControllerBase
         => Ok(await mediator.Send(
             new RooyanEventHandler.Application.Features.Payments.ListPaymentReceiptsQuery(id), ct));
 
+    /// <summary>Payment history for an event participant (سوابق پرداخت).</summary>
+    [HttpGet("history")]
+    public async Task<IActionResult> History([FromQuery] Guid eventId, [FromQuery] Guid botUserId, CancellationToken ct)
+        => Ok(await mediator.Send(new RooyanEventHandler.Application.Features.Payments.ListPaymentHistoryQuery { EventId = eventId, BotUserId = botUserId }, ct));
+
     /// <summary>Approves a payment — atomically confirms reservation and registration.</summary>
     /// <param name="id">Payment id.</param>
     /// <param name="ct">Cancellation.</param>

@@ -11,6 +11,9 @@ using Telegram.Bot.Types.ReplyMarkups;
 
 namespace RooyanEventHandler.Bot.Admin.UpdateHandlers;
 
+public sealed record PaymentHistoryDto(Guid PaymentId, Guid RegistrationId, long Amount, string Status, DateTimeOffset? SubmittedAt, DateTimeOffset? ReviewedAt, string EventName, string PayerName, int ReceiptFileCount);
+
+
 /// <summary>
 /// Admin-panel update handler (spec §11.1, §11.3–§11.5, §9.2/§12 reviews, §13 settings
 /// incl. admin-account management).
@@ -405,7 +408,7 @@ public sealed partial class AdminDispatcher(
             replyMarkup: new ReplyKeyboardMarkup([
                 [S("new_event_btn")],
                 [S("menu_events")],
-                [S("disc_title")],
+                [S("disc_title"), S("menu_payment_history")],
                 [S("menu_payments"), S("menu_edits")],
                 [S("menu_broadcast"), S("menu_settings")]
             ]) { ResizeKeyboard = true });
@@ -435,6 +438,9 @@ public sealed partial class AdminDispatcher(
                 break;
             case var t when t == S("disc_title"):
                 await ShowDiscountsMenuAsync(chatId);
+                break;
+            case var t when t == S("menu_payment_history"):
+                await ShowPaymentHistoryEventsAsync(chatId, 1);
                 break;
             default:
                 await ShowMainMenuAsync(chatId);
@@ -1105,6 +1111,28 @@ public sealed partial class AdminDispatcher(
             case var d when d.StartsWith("adminstoggle:"):
                 await ToggleAdminAsync(chatId, c, Guid.Parse(d[13..]));
                 break;
+
+            // ---- Payment history (سوابق پرداخت) ----
+            case var d when d.StartsWith("hist_ev:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowPaymentHistoryEventsAsync(chatId, int.Parse(d[8..]));
+                break;
+
+            case var d when d.StartsWith("hist_parts:"):
+                {
+                    var parts = d.Split(':');
+                    await bot.AnswerCallbackQuery(callback.Id);
+                    await ShowPaymentHistoryParticipantsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
+                    break;
+                }
+
+            case var d when d.StartsWith("hist_pay:"):
+                {
+                    var parts = d.Split(':');
+                    await bot.AnswerCallbackQuery(callback.Id);
+                    await ShowParticipantPaymentsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
+                    break;
+                }
         }
     }
 
@@ -1130,6 +1158,122 @@ public sealed partial class AdminDispatcher(
 
         await api.PostAsync<object>($"api/payments/{c.PayCache[idx].PaymentId}/approve",
             new { }, actorTelegramId: chatId, isAdmin: true);
+    }
+
+    // ---- Payment history (سوابق پرداخت) -------------------------------------------------
+
+    private async Task ShowPaymentHistoryEventsAsync(long chatId, int page)
+    {
+        var events = await api.GetAsync<PagedResult<EventSummaryDto>>($"api/events?page={page}&pageSize={PageSize}",
+            actorTelegramId: chatId, isAdmin: true);
+        if (events is null || events.Items.Count == 0)
+        {
+            await bot.SendMessage(chatId, S("events_none"));
+            return;
+        }
+
+        var c = conversations.For(chatId);
+        c.HistoryEventCache = events.Items.ToList();
+
+        var rows = c.HistoryEventCache
+            .Select((e, i) => new[] { InlineKeyboardButton.WithCallbackData($"{StatusIcon(e.Status)} {e.Name}", $"hist_parts:{i}:1") })
+            .ToList();
+
+        var nav = new List<InlineKeyboardButton>();
+        if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️ قبلی", $"hist_ev:{page - 1}"));
+        if (page < events.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("بعدی ▶️", $"hist_ev:{page + 1}"));
+        if (nav.Count > 0) rows.Add(nav.ToArray());
+
+        await bot.SendMessage(chatId, S("hist_title"),
+            replyMarkup: new InlineKeyboardMarkup(rows));
+    }
+
+    private async Task ShowPaymentHistoryParticipantsAsync(long chatId, int eventIdx, int page)
+    {
+        var c = conversations.For(chatId);
+        if (eventIdx < 0 || eventIdx >= c.HistoryEventCache.Count) return;
+        var eventId = c.HistoryEventCache[eventIdx].Id;
+        c.HistoryEventId = eventId;
+
+        var page_ = await api.GetAsync<PagedResult<EventParticipantDto>>(
+            $"api/events/{eventId}/participants?page={page}&pageSize={PageSize}",
+            actorTelegramId: chatId, isAdmin: true);
+
+        if (page_ is null || page_.Items.Count == 0)
+        {
+            await bot.SendMessage(chatId, S("parts_none"));
+            return;
+        }
+
+        c.HistoryPartCache = page_.Items.ToList();
+
+        var rows = c.HistoryPartCache
+            .Select((p, i) => new[] { InlineKeyboardButton.WithCallbackData($"{(p.IsMain ? "⭐" : "👤")} {p.FirstName} {p.LastName}", $"hist_pay:{i}:0") })
+            .ToList();
+
+        var nav = new List<InlineKeyboardButton>();
+        if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️ قبلی", $"hist_parts:{eventIdx}:{page - 1}"));
+        if (page < page_.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("بعدی ▶️", $"hist_parts:{eventIdx}:{page + 1}"));
+        if (nav.Count > 0) rows.Add(nav.ToArray());
+        rows.Add([InlineKeyboardButton.WithCallbackData(S("hist_back_events"), "hist_ev:1")]);
+
+        await bot.SendMessage(chatId, S("hist_parts_title", c.HistoryEventCache[eventIdx].Name),
+            replyMarkup: new InlineKeyboardMarkup(rows));
+    }
+
+    private async Task ShowParticipantPaymentsAsync(long chatId, int partIdx, int dummy)
+    {
+        var c = conversations.For(chatId);
+        if (partIdx < 0 || partIdx >= c.HistoryPartCache.Count) return;
+        var p = c.HistoryPartCache[partIdx];
+        if (p.BotUserId is null) { await bot.SendMessage(chatId, S("hist_no_payments")); return; }
+
+        var payments = await api.GetAsync<List<PaymentHistoryDto>>(
+            $"api/payments/history?eventId={c.HistoryEventId}&botUserId={p.BotUserId}",
+            actorTelegramId: chatId, isAdmin: true) ?? [];
+
+        if (payments.Count == 0)
+        {
+            await bot.SendMessage(chatId, S("hist_no_payments"));
+            return;
+        }
+
+        foreach (var pay in payments)
+        {
+            var statusText = pay.Status == "Approved" ? S("hist_pay_status_approved")
+                : pay.Status == "Rejected" ? S("hist_pay_status_rejected")
+                : S("hist_pay_status_pending");
+            var card = S("hist_pay_item", p.FirstName + " " + p.LastName, Ui.FormatPrice(pay.Amount), statusText, pay.SubmittedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-");
+
+            try
+            {
+                var files = await api.GetAsync<List<string>>($"api/payments/{pay.PaymentId}/receipts",
+                    actorTelegramId: chatId, isAdmin: true) ?? [];
+
+                if (files.Count == 1)
+                {
+                    await bot.SendPhoto(chatId, files[0], caption: card);
+                    continue;
+                }
+                if (files.Count > 1)
+                {
+                    await bot.SendMediaGroup(chatId,
+                        files.Take(10).Select(f => (Telegram.Bot.Types.IAlbumInputMedia)new Telegram.Bot.Types.InputMediaPhoto(f) { Caption = card }));
+                    continue;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not render history receipts for payment {PaymentId}", pay.PaymentId);
+            }
+
+            await bot.SendMessage(chatId, card);
+        }
+
+        await bot.SendMessage(chatId, S("hist_back_parts"),
+            replyMarkup: new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData(S("hist_back_events"), "hist_ev:1")]
+            ]));
     }
 }
 

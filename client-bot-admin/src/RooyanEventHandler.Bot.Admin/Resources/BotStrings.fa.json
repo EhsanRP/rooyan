@@ -154,5 +154,15 @@
   "disc_detail_inactive": "⚪️ غیرفعال",
   "disc_event_all": "همه رویدادها",
   "disc_event_prompt": "🎯 رویداد را انتخاب کنید:",
-  "cancel_btn": "❌ انصراف"
+  "cancel_btn": "❌ انصراف",
+  "menu_payment_history": "📜 سوابق پرداخت",
+  "hist_title": "📜 سوابق پرداخت\nرویداد مورد نظر را انتخاب کنید:",
+  "hist_parts_title": "👥 اعضای رویداد — {0}",
+  "hist_pay_item": "💳 پرداخت\n👤 {0}\n💵 {1} ریال\n📌 وضعیت: {2}\n🕐 {3}",
+  "hist_pay_status_approved": "✅ تایید شده",
+  "hist_pay_status_pending": "⏳ در انتظار",
+  "hist_pay_status_rejected": "❌ رد شده",
+  "hist_no_payments": "💳 پرداختی برای این عضو یافت نشد.",
+  "hist_back_events": "🔙 بازگشت به لیست رویدادها",
+  "hist_back_parts": "🔙 بازگشت به لیست اعضا"
 }

@@ -218,6 +218,16 @@ public sealed class AdminConversation
 
     /// <summary>Discount list cache.</summary>
     public List<DiscountDto> DiscountCache { get; set; } = [];
+
+    // Payment history caches ------------------------------------------------
+    /// <summary>Events cache for payment history flow.</summary>
+    public List<EventSummaryDto> HistoryEventCache { get; set; } = [];
+
+    /// <summary>Participants cache for payment history flow.</summary>
+    public List<EventParticipantDto> HistoryPartCache { get; set; } = [];
+
+    /// <summary>Event id for history participants flow.</summary>
+    public Guid HistoryEventId { get; set; }
 }
 
 /// <summary>In-memory per-chat store; restart clears flows (all cancelable).</summary>
