@@ -42,6 +42,7 @@ public sealed class ListPaymentHistoryHandler(IAppDbContext db, ICurrentContext 
                       where clientBotIds.Contains(p.BotInstanceId)
                             && r.EventId == request.EventId
                             && r.BotUserId == request.BotUserId
+                            && p.Status == PaymentStatus.Approved
                       orderby p.CreatedAt descending
                       select new PaymentHistoryDto(
                           p.Id,
@@ -49,7 +50,7 @@ public sealed class ListPaymentHistoryHandler(IAppDbContext db, ICurrentContext 
                           p.Amount,
                           p.Status.ToString(),
                           p.SubmittedAt,
-                          p.ApprovedAt ?? p.RejectedAt,
+                          p.ApprovedAt,
                           e.Name,
                           ((u.FirstName ?? "") + " " + (u.LastName ?? "")).Trim(),
                           db.ReceiptSubmissions.Where(s => s.PaymentId == p.Id && s.DeletedAt == null).Sum(s => s.Files.Count)))
