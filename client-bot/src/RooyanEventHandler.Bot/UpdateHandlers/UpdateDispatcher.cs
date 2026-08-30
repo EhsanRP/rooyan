@@ -205,6 +205,22 @@ public sealed class UpdateDispatcher(
                 await ShowMainMenuAsync(chatId);
                 return;
             }
+
+            // Check if event is available for registration (spec §11.2 step 1)
+            if (!target.IsRegistrationOpen)
+            {
+                var reason = target.UnavailableReason switch
+                {
+                    "EventFull" => S("event_full"),
+                    "EventCancelled" => S("event_cancelled"),
+                    "EventCompleted" => S("event_completed"),
+                    _ => $"⛔️ این رویداد قابل ثبت‌نام نیست: {Ui.ReasonText(target.UnavailableReason)}"
+                };
+                await bot.SendMessage(chatId, reason);
+                await ShowMainMenuAsync(chatId);
+                return;
+            }
+
             await OpenEventDetailAsync(chatId, target.Id);
             return;
         }

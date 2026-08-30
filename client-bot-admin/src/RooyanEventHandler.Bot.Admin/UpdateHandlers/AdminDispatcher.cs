@@ -129,12 +129,22 @@ public sealed partial class AdminDispatcher(
         switch (c.Step)
         {
             case AdminStep.EvtName when text.Length > 0:
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "Name", text);
+                    break;
+                }
                 c.DraftName = text;
                 c.Step = AdminStep.EvtDesc;
                 await bot.SendMessage(chatId, S("wizard_desc"), replyMarkup: CancelKeyboard());
                 break;
 
             case AdminStep.EvtDesc:
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "DescriptionText", text);
+                    break;
+                }
                 c.DraftDesc = text;
                 c.Step = AdminStep.EvtCapacity;
                 await bot.SendMessage(chatId, S("wizard_capacity"), replyMarkup: CancelKeyboard());
@@ -154,6 +164,13 @@ public sealed partial class AdminDispatcher(
                 {
                     c.DraftCapacity = cap;
                 }
+
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "Capacity", c.DraftCapacity);
+                    break;
+                }
+
                 c.Step = AdminStep.EvtPrice;
                 await bot.SendMessage(chatId, S("wizard_price"), replyMarkup: CancelKeyboard());
                 break;
@@ -165,23 +182,45 @@ public sealed partial class AdminDispatcher(
                     return;
                 }
                 c.DraftPrice = price;
+
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "PriceRial", c.DraftPrice);
+                    break;
+                }
+
                 c.Step = AdminStep.EvtDate;
                 await bot.SendMessage(chatId, S("wizard_date"), replyMarkup: CancelKeyboard());
                 break;
 
             case AdminStep.EvtDate:
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "DateText", text);
+                    break;
+                }
                 c.DraftDate = text;
                 c.Step = AdminStep.EvtTime;
                 await bot.SendMessage(chatId, S("wizard_time"), replyMarkup: CancelKeyboard());
                 break;
 
             case AdminStep.EvtTime:
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "TimeText", text);
+                    break;
+                }
                 c.DraftTime = text;
                 c.Step = AdminStep.EvtLocation;
                 await bot.SendMessage(chatId, S("wizard_location"), replyMarkup: CancelKeyboard());
                 break;
 
             case AdminStep.EvtLocation:
+                if (c.EditingEventIndex >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "LocationText", text);
+                    break;
+                }
                 c.DraftLocation = text;
                 c.Step = AdminStep.EvtPoster;
                 await bot.SendMessage(chatId, S("wizard_poster"), replyMarkup: CancelKeyboard());
@@ -190,6 +229,15 @@ public sealed partial class AdminDispatcher(
             case AdminStep.EvtPoster:
                 // Text here means «رد» (skip poster) — the wizard MUST continue
                 // (bugfix: it previously fell through to the menu and died).
+                if (c.EditingEventIndex >= 0)
+                {
+                    // For edit, just skip poster change and go back to manage view
+                    await bot.SendMessage(chatId, "⏭️ پوستر بدون تغییر ماند.");
+                    c.EditingEventIndex = -1;
+                    c.Step = AdminStep.None;
+                    await ShowEventManageAsync(chatId, c.EditingEventIndex);
+                    break;
+                }
                 await AskGuideCountAsync(chatId, c);
                 break;
 
@@ -537,16 +585,46 @@ public sealed partial class AdminDispatcher(
             return;
         }
 
+        var editRows = new List<InlineKeyboardButton[]>
+        {
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("evt_edit_title"), $"evedit_title:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("evt_edit_price"), $"evedit_price:{idx}")
+            },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("evt_edit_capacity"), $"evedit_capacity:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("evt_edit_desc"), $"evedit_desc:{idx}")
+            },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("evt_edit_poster"), $"evedit_poster:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("evt_delete"), $"evdelete:{idx}")
+            }
+        };
+
+        var rows = new List<InlineKeyboardButton[]>
+        {
+            new[] { InlineKeyboardButton.WithCallbackData(S("evt_link_btn"), $"evtlink:{idx}") },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("evt_manage_participants"), $"evparts:{idx}:1"),
+                InlineKeyboardButton.WithCallbackData(S("evt_manage_broadcast"), $"evbcast:{idx}")
+            },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("evt_manage_cancel"), $"evcancel:{idx}")
+            }
+        };
+
+        rows.AddRange(editRows);
+        rows.Add([InlineKeyboardButton.WithCallbackData(S("back_btn"), "home")]);
+
         await bot.SendMessage(chatId,
             $"{StatusIcon(e.Status)} {e.Name}\n🗓 {e.DateText} {e.TimeText}\n👥 {e.OccupiedCount}/{(e.IsUnlimitedCapacity ? "∞" : e.Capacity)}",
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("evt_link_btn"), $"evtlink:{idx}")],
-                [InlineKeyboardButton.WithCallbackData(S("evt_manage_participants"), $"evparts:{idx}:1"),
-                 InlineKeyboardButton.WithCallbackData(S("evt_manage_broadcast"), $"evbcast:{idx}")],
-                [InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
-                 InlineKeyboardButton.WithCallbackData(S("evt_manage_cancel"), $"evcancel:{idx}")],
-                [InlineKeyboardButton.WithCallbackData(S("back_btn"), "home")]
-            ]));
+            replyMarkup: new InlineKeyboardMarkup(rows));
     }
 
     /// <summary>Send event deep link to admin.</summary>
@@ -568,6 +646,100 @@ public sealed partial class AdminDispatcher(
 
         var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
         await bot.SendMessage(chatId, $"🔗 لینک رویداد «{e.Name}»:\n{deepLink}");
+    }
+
+    // ---- Event edit handlers ------------------------------------------------------
+
+    private async Task StartEditTitleAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EvtName;
+        await bot.SendMessage(chatId, S("wizard_name"), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditPriceAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EvtPrice;
+        await bot.SendMessage(chatId, S("wizard_price"), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditCapacityAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EvtCapacity;
+        await bot.SendMessage(chatId, S("wizard_capacity"), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditDescriptionAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EvtDesc;
+        await bot.SendMessage(chatId, S("wizard_desc"), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditPosterAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EvtPoster;
+        await bot.SendMessage(chatId, S("wizard_poster"), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task ConfirmDeleteEventAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        var e = c.EventCache[idx];
+        c.EditingEventIndex = idx;
+        await bot.SendMessage(chatId,
+            $"⚠️ آیا مطمئن هستید که می‌خواهید رویداد «{e.Name}» را حذف کنید؟\nاین عمل غیرقابل بازگشت است.",
+            replyMarkup: new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData(S("confirm_yes"), $"evdelete_yes:{idx}"),
+                 InlineKeyboardButton.WithCallbackData(S("confirm_no"), $"evdelete_no:{idx}")]
+            ]));
+    }
+
+    private async Task DeleteEventAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        var e = c.EventCache[idx];
+        await api.PatchAsync<object>($"api/events/{e.Id}", new { Status = "Cancelled" }, actorTelegramId: chatId, isAdmin: true);
+        await bot.SendMessage(chatId, $"✅ رویداد «{e.Name}» لغو شد و دیگر نمایش داده نمی‌شود.");
+        conversations.Clear(chatId);
+        await ShowMainMenuAsync(chatId);
+    }
+
+    private async Task UpdateEventFieldAsync(long chatId, AdminConversation c, string field, object value)
+    {
+        if (c.EditingEventIndex < 0 || c.EditingEventIndex >= c.EventCache.Count) return;
+        var e = c.EventCache[c.EditingEventIndex];
+
+        var patch = new Dictionary<string, object> { [field] = value };
+
+        // Special handling for Capacity (null means unlimited)
+        if (field == "Capacity" && value is null)
+        {
+            patch["IsUnlimitedCapacity"] = true;
+        }
+
+        try
+        {
+            await api.PatchAsync<object>($"api/events/{e.Id}", patch, actorTelegramId: chatId, isAdmin: true);
+            await bot.SendMessage(chatId, $"✅ فیلد «{field}» بروزرسانی شد.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to update event {EventId} field {Field}", e.Id, field);
+            await bot.SendMessage(chatId, $"❌ خطا در بروزرسانی: {ex.Message}");
+        }
+
+        c.EditingEventIndex = -1;
+        c.Step = AdminStep.None;
+        await ShowEventManageAsync(chatId, c.EditingEventIndex);
     }
 
     /// <summary>Create-event wizard finalization (spec §11.1 steps 2–4).</summary>
@@ -939,6 +1111,47 @@ public sealed partial class AdminDispatcher(
                     var idx = int.Parse(d[8..]);
                     await BeginBroadcastAsync(chatId, type: 1, c.EventCache[idx].Id);
                 }
+                break;
+
+            case var d when d.StartsWith("evedit_title:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditTitleAsync(chatId, c, int.Parse(d[13..]));
+                break;
+
+            case var d when d.StartsWith("evedit_price:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditPriceAsync(chatId, c, int.Parse(d[13..]));
+                break;
+
+            case var d when d.StartsWith("evedit_capacity:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditCapacityAsync(chatId, c, int.Parse(d[16..]));
+                break;
+
+            case var d when d.StartsWith("evedit_desc:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditDescriptionAsync(chatId, c, int.Parse(d[12..]));
+                break;
+
+            case var d when d.StartsWith("evedit_poster:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditPosterAsync(chatId, c, int.Parse(d[14..]));
+                break;
+
+            case var d when d.StartsWith("evdelete:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ConfirmDeleteEventAsync(chatId, c, int.Parse(d[9..]));
+                break;
+
+            case var d when d.StartsWith("evdelete_yes:"):
+                await bot.AnswerCallbackQuery(callback.Id, S("evt_cancelled_toast"));
+                await DeleteEventAsync(chatId, c, int.Parse(d[13..]));
+                break;
+
+            case var d when d.StartsWith("evdelete_no:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                c.EditingEventIndex = -1;
+                await ShowEventManageAsync(chatId, int.Parse(d[12..]));
                 break;
 
             case var d when d.StartsWith("partsel:"):

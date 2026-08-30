@@ -22,6 +22,11 @@ public static class AdminGuard
             return;
         }
 
-        throw new ForbiddenException("Bot admin privileges required.");
+        throw new ForbiddenException("Bot admin privileges required.", new
+        {
+            ActorId = ctx.ActorId,
+            ActorType = ctx.ActorType.ToString(),
+            BotInstanceId = ctx.BotInstanceId
+        });
     }
 }

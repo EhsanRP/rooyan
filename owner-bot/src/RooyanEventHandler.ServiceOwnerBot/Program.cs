@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Builder;
 using Serilog;
+using Serilog.Formatting.Json;
 using Telegram.Bot.Polling;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 using RooyanEventHandler.Contracts.Common;
 using RooyanEventHandler.Contracts.Platform;
 using RooyanEventHandler.Domain.Enums;
-using Serilog;
+using RooyanEventHandler.Infrastructure.Logging;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
@@ -29,16 +29,16 @@ using Telegram.Bot.Types.ReplyMarkups;
 // PlatformOwners rows are honored — enforced by checking each caller's
 // TelegramUserId against the allow-list fetched at first contact.
 // ---------------------------------------------------------------------------
-Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
+Log.Logger = new LoggerConfiguration().WriteTo.Console(new JsonFormatter()).CreateBootstrapLogger();
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-    {
-        Args = args,
-        ContentRootPath = AppContext.BaseDirectory
-    });
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 
-builder.Host.UseSerilog((context, cfg) =>
-    cfg.ReadFrom.Configuration(context.Configuration).Enrich.FromLogContext().WriteTo.Console());
+// ---- Structured Logging (spec §22) -------------------------------------------
+builder.Host.AddBotStructuredLogging("OwnerBot", builder.Configuration);
 
 builder.Services.AddHttpClient("api", http =>
     http.BaseAddress = new Uri(builder.Configuration["Backend:BaseUrl"] ?? "http://localhost:5000/"));

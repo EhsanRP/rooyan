@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-  <ItemGroup>
+<ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\backend\src\RooyanEventHandler.Contracts\RooyanEventHandler.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\backend\src\RooyanEventHandler.Infrastructure\RooyanEventHandler.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

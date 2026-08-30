@@ -10,12 +10,15 @@ using RooyanEventHandler.Application;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Infrastructure;
 using RooyanEventHandler.Infrastructure.Jobs;
+using RooyanEventHandler.Infrastructure.Logging;
 using RooyanEventHandler.Infrastructure.Persistence;
 using Serilog;
+using Serilog.Formatting.Json;
+using Swashbuckle.AspNetCore.SwaggerGen;
 
 // Bootstrap logger for startup failures before DI exists.
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console()
+    .WriteTo.Console(new JsonFormatter())
     .CreateBootstrapLogger();
 
 try
@@ -28,13 +31,12 @@ try
         ContentRootPath = AppContext.BaseDirectory
     });
 
-    // ---- Serilog (structured logging, spec §22) --------------------------------
-    builder.Host.UseSerilog((context, services, configuration) => configuration
-        .ReadFrom.Configuration(context.Configuration)
-        .ReadFrom.Services(services)
-        .Enrich.FromLogContext()
-        .WriteTo.Console()
-        .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day));
+    // ---- Structured Logging (spec §22) -------------------------------------------
+    builder.Host.AddStructuredLogging("API", (loggerConfig, config) =>
+    {
+        // Additional API-specific enrichment
+        loggerConfig.Enrich.WithProperty("Component", "WebAPI");
+    });
 
     // ---- Layers ------------------------------------------------------------------
     builder.Services.AddApplication();
@@ -142,8 +144,11 @@ try
         }
     }
 
-    // Error envelope FIRST so everything below is covered (spec §14).
+// Error envelope FIRST so everything below is covered (spec §14).
     app.UseMiddleware<ErrorEnvelopeMiddleware>();
+
+    // Structured request/response logging (spec §22)
+    app.UseMiddleware<RequestResponseLoggingMiddleware>();
 
     // Swagger: always on in Development; other environments require
     // appsettings "Swagger": { "Enabled": true } (spec §15 keeps /swagger for dev).

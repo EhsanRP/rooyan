@@ -7,7 +7,9 @@ using Microsoft.Extensions.Logging;
 using RooyanEventHandler.Bot.Admin.ApiClient;
 using RooyanEventHandler.Bot.Admin.State;
 using RooyanEventHandler.Bot.Admin.UpdateHandlers;
+using RooyanEventHandler.Infrastructure.Logging;
 using Serilog;
+using Serilog.Formatting.Json;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 
@@ -21,7 +23,7 @@ using Telegram.Bot.Types;
 //   no replies beyond a single refusal notice; subsequent messages are ignored.
 // - All admin actions additionally re-verify admin rights inside the backend.
 // ---------------------------------------------------------------------------
-Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
+Log.Logger = new LoggerConfiguration().WriteTo.Console(new JsonFormatter()).CreateBootstrapLogger();
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -29,6 +31,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     // Config lives NEXT TO THE EXE so the compiled binary runs from anywhere.
     ContentRootPath = AppContext.BaseDirectory
 });
+
+// ---- Structured Logging (spec §22) -------------------------------------------
+builder.Host.AddBotStructuredLogging("AdminBot", builder.Configuration);
 
 builder.Services.AddSingleton<AdminConversationStore>();
 builder.Services.AddSingleton<IConfigurationHolder, ConfigHolder>();
@@ -46,9 +51,6 @@ builder.Services.AddSingleton<ITelegramBotClient>(sp =>
 builder.Services.AddSingleton<AdminDispatcher>();
 builder.Services.AddHostedService<PollingService>();
 builder.Services.AddHostedService<WebhookConfigurator>();
-
-builder.Host.UseSerilog((context, cfg) => cfg.ReadFrom.Configuration(context.Configuration)
-    .Enrich.FromLogContext().WriteTo.Console());
 
 var app = builder.Build();
 

@@ -26,32 +26,39 @@ public sealed class ErrorEnvelopeMiddleware(RequestDelegate next, ILogger<ErrorE
                 .GroupBy(e => e.PropertyName)
                 .ToDictionary(g => g.Key, g => g.Select(x => x.ErrorMessage).ToArray());
 
+            logger.LogWarning("Validation failed on {Method} {Path}: {Details}",
+                context.Request.Method, context.Request.Path, details);
             await WriteAsync(context, 400, "ValidationError", "One or more fields are invalid.", details);
         }
         catch (NotFoundException notFound)
         {
+            logger.LogWarning(notFound, "Not found: {DetailedMessage}", notFound.DetailedMessage);
             await WriteAsync(context, 404, notFound.Code, notFound.Message, null);
         }
         catch (ForbiddenException forbidden)
         {
+            logger.LogWarning(forbidden, "Forbidden: {DetailedMessage}", forbidden.DetailedMessage);
             await WriteAsync(context, 403, forbidden.Code, forbidden.Message, null);
         }
         catch (UnauthorizedException unauthorized)
         {
+            logger.LogWarning(unauthorized, "Unauthorized: {DetailedMessage}", unauthorized.DetailedMessage);
             await WriteAsync(context, 401, unauthorized.Code, unauthorized.Message, null);
         }
         catch (ConflictException conflict)
         {
+            logger.LogWarning(conflict, "Conflict: {DetailedMessage}", conflict.DetailedMessage);
             await WriteAsync(context, 409, conflict.Code, conflict.Message, null);
         }
         catch (BusinessRuleException rule)
         {
+            logger.LogWarning(rule, "Business rule violated: {DetailedMessage}", rule.DetailedMessage);
             await WriteAsync(context, 422, rule.Code, rule.Message, null);
         }
         catch (Exception unexpected)
         {
-            logger.LogError(unexpected, "Unhandled exception on {Method} {Path}",
-                context.Request.Method, context.Request.Path);
+            logger.LogError(unexpected, "Unhandled exception on {Method} {Path} | TraceId: {TraceId}",
+                context.Request.Method, context.Request.Path, context.TraceIdentifier);
             await WriteAsync(context, 500, "InternalError", "An unexpected error occurred.", null);
         }
     }

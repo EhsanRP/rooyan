@@ -84,7 +84,7 @@ public sealed class ListEventsHandler(IAppDbContext db, ICurrentContext ctx)
 
         var total = await query.CountAsync(ct);
 
-        var items = await query
+var items = await query
             .OrderBy(e => e.Status == EventStatus.Active ? 0 : 1)
             .ThenBy(e => e.StartsAtUtc ?? DateTimeOffset.MaxValue)
             .ThenByDescending(e => e.CreatedAt)
@@ -110,22 +110,35 @@ public sealed class ListEventsHandler(IAppDbContext db, ICurrentContext ctx)
             .ToListAsync(ct);
 
         return new PagedResult<EventSummaryDto>(
-            Items: items.Select(e => new EventSummaryDto(
-                Id: e.Id,
-                BotInstanceId: botId,
-                Name: e.Name,
-                DateText: e.DateText,
-                TimeText: e.TimeText,
-                LocationText: e.LocationText,
-                PriceRial: e.PriceRial,
-                Status: e.Status,
-                IsUnlimitedCapacity: e.IsUnlimitedCapacity,
-                Capacity: e.Capacity,
-                OccupiedCount: e.Confirmed + e.Reserved,
-                IsRegistrationOpen: e.Status == EventStatus.Active &&
-                                    (e.IsUnlimitedCapacity ||
-                                     (e.Capacity.HasValue && e.Confirmed + e.Reserved < e.Capacity.Value)),
-                DeepLinkToken: e.DeepLinkToken)).ToList(),
+            Items: items.Select(e =>
+            {
+                var occupied = e.Confirmed + e.Reserved;
+                var isRegOpen = e.Status == EventStatus.Active &&
+                                (e.IsUnlimitedCapacity ||
+                                 (e.Capacity.HasValue && occupied < e.Capacity.Value));
+                string? unavailable = null;
+                if (!isRegOpen)
+                {
+                    if (e.Status == EventStatus.Cancelled) unavailable = "EventCancelled";
+                    else if (e.Status == EventStatus.Completed) unavailable = "EventCompleted";
+                    else if (!e.IsUnlimitedCapacity && e.Capacity.HasValue && occupied >= e.Capacity.Value) unavailable = "EventFull";
+                }
+                return new EventSummaryDto(
+                    Id: e.Id,
+                    BotInstanceId: botId,
+                    Name: e.Name,
+                    DateText: e.DateText,
+                    TimeText: e.TimeText,
+                    LocationText: e.LocationText,
+                    PriceRial: e.PriceRial,
+                    Status: e.Status,
+                    IsUnlimitedCapacity: e.IsUnlimitedCapacity,
+                    Capacity: e.Capacity,
+                    OccupiedCount: occupied,
+                    IsRegistrationOpen: isRegOpen,
+                    UnavailableReason: unavailable,
+                    DeepLinkToken: e.DeepLinkToken);
+            }).ToList(),
             Page: request.Page,
             PageSize: request.PageSize,
             TotalCount: total);

@@ -188,6 +188,9 @@ public sealed class AdminConversation
     /// <summary>Last events page cache → short callbacks.</summary>
     public List<EventSummaryDto> EventCache { get; set; } = [];
 
+    /// <summary>Index of event being edited in EventCache.</summary>
+    public int EditingEventIndex { get; set; } = -1;
+
     /// <summary>Last pending-payments cache.</summary>
     public List<PendingPaymentDto> PayCache { get; set; } = [];
 

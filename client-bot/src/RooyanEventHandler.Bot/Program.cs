@@ -12,7 +12,9 @@ using Microsoft.Extensions.Logging;
 using RooyanEventHandler.Bot.ApiClient;
 using RooyanEventHandler.Bot.State;
 using RooyanEventHandler.Bot.UpdateHandlers;
+using RooyanEventHandler.Infrastructure.Logging;
 using Serilog;
+using Serilog.Formatting.Json;
 using Telegram.Bot;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types;
@@ -27,14 +29,17 @@ using Telegram.Bot.Types.Enums;
 // The bot holds ONLY transport code — every business rule lives in the backend
 // and is enforced server-side through the credential-authenticated REST API.
 // ---------------------------------------------------------------------------
-Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
+Log.Logger = new LoggerConfiguration().WriteTo.Console(new JsonFormatter()).CreateBootstrapLogger();
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-    {
-        Args = args,
-        // Config lives NEXT TO THE EXE so the compiled binary runs from anywhere.
-        ContentRootPath = AppContext.BaseDirectory
-    });
+{
+    Args = args,
+    // Config lives NEXT TO THE EXE so the compiled binary runs from anywhere.
+    ContentRootPath = AppContext.BaseDirectory
+});
+
+// ---- Structured Logging (spec §22) -------------------------------------------
+builder.Host.AddBotStructuredLogging("ClientBot", builder.Configuration);
 
 builder.Services.AddSingleton<ConversationStore>();
 builder.Services.AddSingleton<IConfigurationHolder, ConfigHolder>();
@@ -51,8 +56,6 @@ builder.Services.AddSingleton<ITelegramBotClient>(sp =>
 builder.Services.AddSingleton<UpdateDispatcher>();
 builder.Services.AddHostedService<PollingService>();
 builder.Services.AddHostedService<WebhookConfigurator>();
-
-builder.Host.UseSerilog((context, cfg) => cfg.ReadFrom.Configuration(context.Configuration).Enrich.FromLogContext().WriteTo.Console());
 
 var app = builder.Build();
 

@@ -18,15 +18,25 @@ public sealed class CompleteEventHandler(
     /// <inheritdoc />
     public async Task Handle(CompleteEventCommand request, CancellationToken ct)
     {
-        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.", new { ctx.ActorId, ctx.ActorType });
         AdminGuard.EnsureBotAdmin(ctx);
 
         var @event = await db.Events.FirstOrDefaultAsync(e => e.Id == request.EventId && e.BotInstanceId == botId, ct)
-                     ?? throw new NotFoundException(nameof(Domain.Entities.Event), request.EventId);
+                     ?? throw new NotFoundException(nameof(Domain.Entities.Event), request.EventId, new
+                     {
+                         RequestEventId = request.EventId,
+                         BotInstanceId = botId,
+                         ActorId = ctx.ActorId,
+                         ActorType = ctx.ActorType.ToString()
+                     });
 
         if (@event.Status == EventStatus.Cancelled)
         {
-            throw new ConflictException("EventCancelled", "A cancelled event cannot be completed.");
+            throw new ConflictException("EventCancelled", "A cancelled event cannot be completed.", new
+            {
+                EventId = request.EventId,
+                CurrentStatus = @event.Status.ToString()
+            });
         }
 
         @event.Status = EventStatus.Completed;
@@ -54,11 +64,17 @@ public sealed class CancelEventHandler(
     /// <inheritdoc />
     public async Task Handle(CancelEventCommand request, CancellationToken ct)
     {
-        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.", new { ctx.ActorId, ctx.ActorType });
         AdminGuard.EnsureBotAdmin(ctx);
 
         var @event = await db.Events.FirstOrDefaultAsync(e => e.Id == request.EventId && e.BotInstanceId == botId, ct)
-                     ?? throw new NotFoundException(nameof(Domain.Entities.Event), request.EventId);
+                     ?? throw new NotFoundException(nameof(Domain.Entities.Event), request.EventId, new
+                     {
+                         RequestEventId = request.EventId,
+                         BotInstanceId = botId,
+                         ActorId = ctx.ActorId,
+                         ActorType = ctx.ActorType.ToString()
+                     });
 
         if (@event.Status == EventStatus.Cancelled)
         {

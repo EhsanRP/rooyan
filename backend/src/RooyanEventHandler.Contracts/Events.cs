@@ -16,6 +16,7 @@ public sealed record EventSummaryDto(
     int? Capacity,
     int OccupiedCount,
     bool IsRegistrationOpen,
+    string? UnavailableReason,
     string DeepLinkToken);
 
 /// <summary>Created-event identifiers returned by the create endpoint.</summary>
