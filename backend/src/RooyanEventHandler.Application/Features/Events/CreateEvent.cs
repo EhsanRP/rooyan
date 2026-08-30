@@ -47,8 +47,14 @@ public sealed record CreateEventCommand : ICommand<CreateEventResult>, IAdminReq
     /// <summary>Optional location longitude.</summary>
     public double? LocationLongitude { get; init; }
 
-    /// <summary>Poster photo Telegram file id.</summary>
+/// <summary>Poster photo Telegram file id (legacy).</summary>
     public string? PosterFileId { get; init; }
+
+    /// <summary>Poster image raw bytes for cross-bot serving.</summary>
+    public byte[]? PosterFileContent { get; init; }
+
+    /// <summary>Poster image MIME type.</summary>
+    public string? PosterMimeType { get; init; }
 
     /// <summary>Over-capacity policy for this event.</summary>
     public RegistrationOverCapacityPolicy OverCapacityPolicy { get; init; }
@@ -106,7 +112,7 @@ public sealed class CreateEventHandler(
         var activeEvents = await db.Events.CountAsync(e => e.BotInstanceId == botId && e.Status == EventStatus.Active, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxActiveEvents, activeEvents, ct);
 
-        var @event = new Domain.Entities.Event
+var @event = new Domain.Entities.Event
         {
             BotInstanceId = botId,
             Name = request.Name.Trim(),
@@ -122,6 +128,8 @@ public sealed class CreateEventHandler(
             LocationLatitude = request.LocationLatitude,
             LocationLongitude = request.LocationLongitude,
             PosterFileId = request.PosterFileId,
+            PosterFileContent = request.PosterFileContent,
+            PosterMimeType = request.PosterMimeType,
             Status = EventStatus.Active,
             RegistrationOverCapacityPolicy = request.OverCapacityPolicy,
             DeepLinkToken = DeepLink.GenerateToken()

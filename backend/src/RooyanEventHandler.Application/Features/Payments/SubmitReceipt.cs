@@ -29,7 +29,8 @@ public sealed record SubmitReceiptCommand : ICommand<SubmitReceiptResult>
 public sealed record ReceiptFileInput(
     string TelegramFileId,
     string MimeType,
-    long SizeBytes);
+    long SizeBytes,
+    byte[]? FileContent = null);
 
 /// <summary>Acknowledgement with payment state.</summary>
 public sealed record SubmitReceiptResult(Guid PaymentId, PaymentStatus Status);
@@ -108,6 +109,7 @@ public sealed class SubmitReceiptHandler(
             TelegramFileId = f.TelegramFileId,
             MimeType = f.MimeType,
             SizeBytes = f.SizeBytes,
+            FileContent = f.FileContent,
             SortOrder = i
         }).ToList();
 

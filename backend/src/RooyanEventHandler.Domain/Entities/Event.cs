@@ -64,8 +64,14 @@ public class Event : BaseEntity, ITenantScoped
     /// <summary>Optional Telegram location longitude.</summary>
     public double? LocationLongitude { get; set; }
 
-    /// <summary>Telegram file id of the poster photo.</summary>
+    /// <summary>Telegram file id of the poster photo (legacy, not cross-bot compatible).</summary>
     public string? PosterFileId { get; set; }
+
+    /// <summary>Raw poster image bytes stored in DB for cross-bot serving.</summary>
+    public byte[]? PosterFileContent { get; set; }
+
+    /// <summary>MIME type of the poster image (e.g., image/jpeg).</summary>
+    public string? PosterMimeType { get; set; }
 
     /// <summary>Bumped whenever guides change so bots can refresh cached views.</summary>
     public int GuideVersion { get; set; }

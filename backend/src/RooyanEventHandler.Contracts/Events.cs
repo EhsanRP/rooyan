@@ -36,6 +36,7 @@ public sealed record EventDetailDto(
     double? LocationLatitude,
     double? LocationLongitude,
     string? PosterFileId,
+    string? PosterUrl,
     long PriceRial,
     bool IsUnlimitedCapacity,
     int? Capacity,
@@ -63,6 +64,8 @@ public sealed record UpsertEventRequest(
     double? LocationLatitude,
     double? LocationLongitude,
     string? PosterFileId,
+    byte[]? PosterFileContent,
+    string? PosterMimeType,
     RegistrationOverCapacityPolicy OverCapacityPolicy);
 
 /// <summary>One guide section in create/update payloads.</summary>

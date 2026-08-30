@@ -721,7 +721,13 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                     b.Property<bool>("OverCapacityClosed")
                         .HasColumnType("boolean");
 
+                    b.Property<byte[]>("PosterFileContent")
+                        .HasColumnType("bytea");
+
                     b.Property<string>("PosterFileId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PosterMimeType")
                         .HasColumnType("text");
 
                     b.Property<long>("PriceRial")
@@ -1046,6 +1052,9 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("FileContent")
+                        .HasColumnType("bytea");
 
                     b.Property<string>("MimeType")
                         .IsRequired()

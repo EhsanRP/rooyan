@@ -105,7 +105,23 @@ public sealed partial class AdminDispatcher(
 
         if (c.Step == AdminStep.EvtPoster && message.Photo is { Length: > 0 })
         {
-            c.DraftPosterFileId = message.Photo.OrderBy(p => p.FileSize).Last().FileId;
+            var photo = message.Photo.OrderBy(p => p.FileSize).Last();
+            c.DraftPosterFileId = photo.FileId;
+
+            // Download the file from Telegram to store bytes for cross-bot serving
+            try
+            {
+                var fileInfo = await bot.GetFile(photo.FileId);
+                using var ms = new MemoryStream();
+                await bot.DownloadFile(fileInfo, ms);
+                c.DraftPosterFileContent = ms.ToArray();
+                c.DraftPosterMimeType = "image/jpeg"; // Telegram photos are JPEG
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to download poster file {FileId}", photo.FileId);
+            }
+
             await AskGuideCountAsync(chatId, c);
             return;
         }
@@ -570,6 +586,8 @@ public sealed partial class AdminDispatcher(
                 TimeText = c.DraftTime,
                 LocationText = c.DraftLocation,
                 PosterFileId = c.DraftPosterFileId,
+                PosterFileContent = c.DraftPosterFileContent,
+                PosterMimeType = c.DraftPosterMimeType,
                 OverCapacityPolicy = 0,
                 Guides = c.Guides
             },
@@ -1247,19 +1265,38 @@ public sealed partial class AdminDispatcher(
 
             try
             {
-                var files = await api.GetAsync<List<string>>($"api/payments/{pay.PaymentId}/receipts",
+                var fileIds = await api.GetAsync<List<string>>($"api/payments/{pay.PaymentId}/receipts",
                     actorTelegramId: chatId, isAdmin: true) ?? [];
 
-                if (files.Count == 1)
+                if (fileIds.Count == 1)
                 {
-                    await bot.SendPhoto(chatId, files[0], caption: card);
-                    continue;
+                    var fileBytes = await api.GetFileBytesAsync($"api/payments/{pay.PaymentId}/receipt-files/0",
+                        actorTelegramId: chatId, isAdmin: true);
+                    if (fileBytes is not null)
+                    {
+                        using var ms = new MemoryStream(fileBytes);
+                        await bot.SendPhoto(chatId, InputFile.FromStream(ms, "receipt.jpg"), caption: card);
+                        continue;
+                    }
                 }
-                if (files.Count > 1)
+                if (fileIds.Count > 1)
                 {
-                    await bot.SendMediaGroup(chatId,
-                        files.Take(10).Select(f => (Telegram.Bot.Types.IAlbumInputMedia)new Telegram.Bot.Types.InputMediaPhoto(f) { Caption = card }));
-                    continue;
+                    var media = new List<IAlbumInputMedia>();
+                    for (int i = 0; i < Math.Min(fileIds.Count, 10); i++)
+                    {
+                        var fileBytes = await api.GetFileBytesAsync($"api/payments/{pay.PaymentId}/receipt-files/{i}",
+                            actorTelegramId: chatId, isAdmin: true);
+                        if (fileBytes is not null)
+                        {
+                            var ms = new MemoryStream(fileBytes);
+                            media.Add(new InputMediaPhoto(InputFile.FromStream(ms, $"receipt_{i}.jpg")) { Caption = i == 0 ? card : null });
+                        }
+                    }
+                    if (media.Count > 0)
+                    {
+                        await bot.SendMediaGroup(chatId, media);
+                        continue;
+                    }
                 }
             }
             catch (Exception ex)

@@ -96,6 +96,15 @@ public sealed class EventsController(IMediator mediator) : ControllerBase
         await mediator.Send(new CancelEventCommand(id) { Reason = body?.Reason }, ct);
         return NoContent();
     }
+
+    /// <summary>Download event poster image.</summary>
+    [HttpGet("{id:guid}/poster")]
+    public async Task<IActionResult> Poster(Guid id, CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetPosterFileContentQuery(id), ct);
+        if (result is null) return NotFound();
+        return File(result.Content, result.MimeType, result.FileName);
+    }
 }
 
 /// <summary>Invoice operations for customer bots.</summary>

@@ -123,8 +123,14 @@ public sealed class AdminConversation
     /// <summary>Draft location.</summary>
     public string DraftLocation { get; set; } = string.Empty;
 
-    /// <summary>Draft poster file id.</summary>
+    /// <summary>Draft poster file id (legacy).</summary>
     public string? DraftPosterFileId { get; set; }
+
+    /// <summary>Draft poster image bytes for cross-bot serving.</summary>
+    public byte[]? DraftPosterFileContent { get; set; }
+
+    /// <summary>Draft poster image MIME type.</summary>
+    public string? DraftPosterMimeType { get; set; }
 
     /// <summary>How many guide sections the admin declared.</summary>
     public int GuideCount { get; set; }

@@ -49,8 +49,14 @@ public sealed record UpdateEventCommand(Guid EventId) : ICommand, IAdminRequest
     /// <summary>Longitude.</summary>
     public double? LocationLongitude { get; set; }
 
-    /// <summary>Poster file id.</summary>
+    /// <summary>Poster file id (legacy).</summary>
     public string? PosterFileId { get; init; }
+
+    /// <summary>Poster image raw bytes for cross-bot serving.</summary>
+    public byte[]? PosterFileContent { get; init; }
+
+    /// <summary>Poster image MIME type.</summary>
+    public string? PosterMimeType { get; init; }
 
     /// <summary>Bump guides so bots refresh caches.</summary>
     public bool TouchGuides { get; init; }
@@ -129,6 +135,8 @@ public sealed class UpdateEventHandler(
         if (request.LocationLatitude is not null) @event.LocationLatitude = request.LocationLatitude;
         if (request.LocationLongitude is not null) @event.LocationLongitude = request.LocationLongitude;
         if (request.PosterFileId is not null) @event.PosterFileId = request.PosterFileId;
+        if (request.PosterFileContent is not null) @event.PosterFileContent = request.PosterFileContent;
+        if (request.PosterMimeType is not null) @event.PosterMimeType = request.PosterMimeType;
         if (request.TouchGuides) @event.GuideVersion++;
 
         AuditWriter.Add(db, now.UtcNow, botId, ctx.ActorType, ctx.ActorId,

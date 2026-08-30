@@ -22,6 +22,9 @@ public class PaymentReceiptFile : BaseEntity
     /// <summary>Key/path of the persisted copy in storage; null until download completes.</summary>
     public string? StorageObjectKey { get; set; }
 
+    /// <summary>Raw file bytes stored directly in DB.</summary>
+    public byte[]? FileContent { get; set; }
+
     /// <summary>MIME type reported by Telegram (usually image/jpeg).</summary>
     public string MimeType { get; set; } = string.Empty;
 

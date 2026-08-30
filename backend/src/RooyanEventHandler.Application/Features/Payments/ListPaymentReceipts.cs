@@ -10,6 +10,10 @@ namespace RooyanEventHandler.Application.Features.Payments;
 public sealed record ListPaymentReceiptsQuery(Guid PaymentId)
     : IQuery<List<string>>, IAdminRequest;
 
+/// <summary>Returns the receipt file content by payment id and file index.</summary>
+public sealed record GetReceiptFileContentQuery(Guid PaymentId, int FileIndex)
+    : IQuery<(byte[] Content, string MimeType, string FileName)?>, IAdminRequest;
+
 /// <summary>
 /// Returns the TelegramFileId of each receipt file (oldest batch first, then
 /// album order) so the admin bot can render the photo/album beside the card.
@@ -25,7 +29,6 @@ public sealed class ListPaymentReceiptsHandler(IAppDbContext db, ICurrentContext
 
         var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
 
-        // PaymentReceiptFile has no back-navigation to its submission — join explicitly.
         return await (from f in db.ReceiptFiles
                       join s in db.ReceiptSubmissions on f.SubmissionId equals s.Id
                       where f.DeletedAt == null &&
@@ -34,5 +37,33 @@ public sealed class ListPaymentReceiptsHandler(IAppDbContext db, ICurrentContext
                       orderby s.SubmittedAt, f.SortOrder
                       select f.TelegramFileId)
             .ToListAsync(ct);
+    }
+}
+
+/// <summary>Returns receipt file content from DB.</summary>
+public sealed class GetReceiptFileContentHandler(IAppDbContext db, ICurrentContext ctx)
+    : IRequestHandler<GetReceiptFileContentQuery, (byte[] Content, string MimeType, string FileName)?>
+{
+    public async Task<(byte[] Content, string MimeType, string FileName)?> Handle(
+        GetReceiptFileContentQuery request, CancellationToken ct)
+    {
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        AdminGuard.EnsureBotAdmin(ctx);
+        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
+
+        var file = await (from f in db.ReceiptFiles
+                          join s in db.ReceiptSubmissions on f.SubmissionId equals s.Id
+                          where f.DeletedAt == null &&
+                                s.PaymentId == request.PaymentId &&
+                                clientBotIds.Contains(s.BotInstanceId) &&
+                                f.FileContent != null
+                          orderby s.SubmittedAt, f.SortOrder
+                          select f)
+            .Skip(request.FileIndex)
+            .FirstOrDefaultAsync(ct);
+
+        if (file?.FileContent is null) return null;
+        var fileName = $"receipt_{request.FileIndex}{(file.MimeType.Contains("png") ? ".png" : ".jpg")}";
+        return (file.FileContent, file.MimeType, fileName);
     }
 }

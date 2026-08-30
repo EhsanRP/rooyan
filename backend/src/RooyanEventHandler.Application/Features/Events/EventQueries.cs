@@ -8,6 +8,52 @@ using RooyanEventHandler.Domain.Enums;
 
 namespace RooyanEventHandler.Application.Features.Events;
 
+/// <summary>Gets poster file content for serving the event poster image.</summary>
+public sealed record GetPosterFileContentQuery(Guid EventId) : IQuery<PosterFileContentResult?>;
+
+/// <summary>Result containing poster file data.</summary>
+public sealed record PosterFileContentResult(byte[] Content, string MimeType, string FileName);
+
+/// <summary>
+/// Returns the poster image bytes for serving to client bots.
+/// </summary>
+public sealed class GetPosterFileContentHandler(IAppDbContext db, ICurrentContext ctx)
+    : IRequestHandler<GetPosterFileContentQuery, PosterFileContentResult?>
+{
+    /// <inheritdoc />
+    public async Task<PosterFileContentResult?> Handle(GetPosterFileContentQuery request, CancellationToken ct)
+    {
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+
+        // Resolve the effective BotInstanceId for client bots.
+        var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
+
+        var e = await db.Events
+            .FirstOrDefaultAsync(ev => ev.Id == request.EventId && ev.BotInstanceId == effectiveBotId, ct);
+
+        if (e is null || e.PosterFileContent is null || e.PosterFileContent.Length == 0)
+        {
+            return null;
+        }
+
+        var mimeType = string.IsNullOrWhiteSpace(e.PosterMimeType) ? "image/jpeg" : e.PosterMimeType;
+        var fileName = $"poster_{e.Id}.jpg";
+
+        return new PosterFileContentResult(e.PosterFileContent, mimeType, fileName);
+    }
+
+    /// <summary>
+    /// If this bot is a client bot (has AdminBotInstanceId), return the admin bot's Id
+    /// so events created by admin are visible to the client bot.
+    /// </summary>
+    private async Task<Guid> ResolveEventBotIdAsync(Guid botId, CancellationToken ct)
+    {
+        var bot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.Id == botId && b.DeletedAt == null, ct);
+        return bot?.AdminBotInstanceId ?? botId;
+    }
+}
+
 /// <summary>Lists events for the tenant (spec §14 GET /api/events).</summary>
 public sealed record ListEventsQuery : PagedRequest, IQuery<PagedResult<EventSummaryDto>>
 {
@@ -146,6 +192,10 @@ public sealed class GetEventHandler(IAppDbContext db, ICurrentContext ctx)
             unavailable = "EventFull";
         }
 
+var posterUrl = e.PosterFileContent != null && e.PosterFileContent.Length > 0
+                ? $"/api/events/{e.Id}/poster"
+                : null;
+
         return new EventDetailDto(
             e.Id,
             e.Name,
@@ -157,6 +207,7 @@ public sealed class GetEventHandler(IAppDbContext db, ICurrentContext ctx)
             e.LocationLatitude,
             e.LocationLongitude,
             e.PosterFileId,
+            posterUrl,
             e.PriceRial,
             e.IsUnlimitedCapacity,
             e.Capacity,

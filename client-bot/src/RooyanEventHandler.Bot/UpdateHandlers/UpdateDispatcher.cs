@@ -328,22 +328,30 @@ public sealed class UpdateDispatcher(
         }
 
         // Spec §10 + owner decision: PHOTO + full details as its CAPTION (one message).
-        if (!string.IsNullOrWhiteSpace(e.PosterFileId))
+        // Use PosterUrl (served from backend) instead of PosterFileId (bot-specific).
+        if (!string.IsNullOrWhiteSpace(e.PosterUrl))
         {
             var caption = prefix + details;
-            if (caption.Length <= 1024)
+            try
             {
-                await bot.SendPhoto(chatId, e.PosterFileId,
-                    caption: caption,
-                    captionEntities: entities,
-                    replyMarkup: markup);
+                if (caption.Length <= 1024)
+                {
+                    await bot.SendPhoto(chatId, e.PosterUrl,
+                        caption: caption,
+                        captionEntities: entities,
+                        replyMarkup: markup);
+                    return;
+                }
+
+                // Overflow fallback: photo alone, then the details as text.
+                await bot.SendPhoto(chatId, e.PosterUrl);
+                await bot.SendMessage(chatId, details, replyMarkup: markup, entities: entities);
                 return;
             }
-
-            // Overflow fallback: photo alone, then the details as text.
-            await bot.SendPhoto(chatId, e.PosterFileId);
-            await bot.SendMessage(chatId, details, replyMarkup: markup, entities: entities);
-            return;
+            catch (Telegram.Bot.Exceptions.ApiRequestException ex) when (ex.Message.Contains("wrong file identifier") || ex.Message.Contains("Bad Request"))
+            {
+                logger.LogWarning(ex, "Poster URL failed, fallback to text. Event {Id}", e.Id);
+            }
         }
 
         await bot.SendMessage(chatId, details, replyMarkup: markup, entities: entities);
@@ -505,6 +513,19 @@ public sealed class UpdateDispatcher(
     {
         var photo = message.Photo!.OrderBy(p => p.FileSize).Last();
 
+        byte[]? fileContent = null;
+        try
+        {
+            var fileInfo = await bot.GetFile(photo.FileId);
+            using var ms = new MemoryStream();
+            await bot.DownloadFile(fileInfo, ms);
+            fileContent = ms.ToArray();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to download receipt file {FileId}", photo.FileId);
+        }
+
         await api.PostAsync<object>("api/payments/receipts",
             new
             {
@@ -512,7 +533,7 @@ public sealed class UpdateDispatcher(
                 MediaGroupId = message.MediaGroupId,
                 Files = new[]
                 {
-                    new { TelegramFileId = photo.FileId, MimeType = "image/jpeg", SizeBytes = photo.FileSize ?? 0L }
+                    new { TelegramFileId = photo.FileId, MimeType = "image/jpeg", SizeBytes = photo.FileSize ?? 0L, FileContent = fileContent }
                 }
             },
             actorTelegramId: message.Chat.Id);
