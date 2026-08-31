@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddSingleton<INotificationTemplateRenderer>(sp =>
             new JsonNotificationTemplateRenderer(AppContext.BaseDirectory));
         services.AddScoped<TenantTelegramSender>();
+        services.AddScoped<ITelegramFileSender>(sp => sp.GetRequiredService<TenantTelegramSender>());
         services.AddScoped<Persistence.DatabaseSeeder>();
 
         return services;

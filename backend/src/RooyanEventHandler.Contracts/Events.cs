@@ -36,8 +36,8 @@ public sealed record EventDetailDto(
     string LocationText,
     double? LocationLatitude,
     double? LocationLongitude,
-    string? PosterFileId,
-    string? PosterUrl,
+    string? PosterAdminFileId,
+    string? PosterClientFileId,
     long PriceRial,
     bool IsUnlimitedCapacity,
     int? Capacity,
@@ -64,9 +64,8 @@ public sealed record UpsertEventRequest(
     string LocationText,
     double? LocationLatitude,
     double? LocationLongitude,
-    string? PosterFileId,
-    byte[]? PosterFileContent,
-    string? PosterMimeType,
+    string? PosterAdminFileId,
+    string? PosterClientFileId,
     RegistrationOverCapacityPolicy OverCapacityPolicy);
 
 /// <summary>One guide section in create/update payloads.</summary>
@@ -87,3 +86,6 @@ public sealed record MyEventDto(
     string TimeText,
     string LocationText,
     RooyanEventHandler.Domain.Enums.EventStatus Status);
+
+/// <summary>Response for uploading photo for client bot.</summary>
+public sealed record UploadPhotoForClientBotResponse(string FileId);

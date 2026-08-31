@@ -47,14 +47,11 @@ public sealed record CreateEventCommand : ICommand<CreateEventResult>, IAdminReq
     /// <summary>Optional location longitude.</summary>
     public double? LocationLongitude { get; init; }
 
-/// <summary>Poster photo Telegram file id (legacy).</summary>
-    public string? PosterFileId { get; init; }
+/// <summary>Telegram file id for admin bot.</summary>
+    public string? PosterAdminFileId { get; init; }
 
-    /// <summary>Poster image raw bytes for cross-bot serving.</summary>
-    public byte[]? PosterFileContent { get; init; }
-
-    /// <summary>Poster image MIME type.</summary>
-    public string? PosterMimeType { get; init; }
+    /// <summary>Telegram file id for client bot.</summary>
+    public string? PosterClientFileId { get; init; }
 
     /// <summary>Over-capacity policy for this event.</summary>
     public RegistrationOverCapacityPolicy OverCapacityPolicy { get; init; }
@@ -127,9 +124,8 @@ var @event = new Domain.Entities.Event
             LocationText = request.LocationText,
             LocationLatitude = request.LocationLatitude,
             LocationLongitude = request.LocationLongitude,
-            PosterFileId = request.PosterFileId,
-            PosterFileContent = request.PosterFileContent,
-            PosterMimeType = request.PosterMimeType,
+            PosterAdminFileId = request.PosterAdminFileId,
+            PosterClientFileId = request.PosterClientFileId,
             Status = EventStatus.Active,
             RegistrationOverCapacityPolicy = request.OverCapacityPolicy,
             DeepLinkToken = DeepLink.GenerateToken()

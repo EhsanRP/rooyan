@@ -79,6 +79,22 @@ public sealed class AdminApi(HttpClient http, IConfigurationHolder config)
         }
     }
 
+    /// <summary>Uploads photo bytes to client bot via backend and returns client bot's file_id.</summary>
+    public async Task<string?> UploadPhotoForClientBotAsync(byte[] photoBytes, long actorTelegramId)
+    {
+        var request = BuildRequest(HttpMethod.Post, "api/events/upload-photo-for-client-bot", actorTelegramId, isAdmin: true);
+        request.Content = new ByteArrayContent(photoBytes);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) return null;
+
+        var result = await response.Content.ReadFromJsonAsync<UploadPhotoResponse>();
+        return result?.FileId;
+    }
+
+    private sealed record UploadPhotoResponse(string FileId);
+
     private HttpRequestMessage BuildRequest(HttpMethod method, string url, long actorTelegramId, bool isAdmin)
     {
         var request = new HttpRequestMessage(method, url);

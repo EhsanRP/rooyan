@@ -344,15 +344,15 @@ public sealed class UpdateDispatcher(
         }
 
         // Spec §10 + owner decision: PHOTO + full details as its CAPTION (one message).
-        // Use PosterUrl (served from backend) instead of PosterFileId (bot-specific).
-        if (!string.IsNullOrWhiteSpace(e.PosterUrl))
+        // Use PosterClientFileId (bot-specific file_id for this client bot).
+        if (!string.IsNullOrWhiteSpace(e.PosterClientFileId))
         {
             var caption = prefix + details;
             try
             {
                 if (caption.Length <= 1024)
                 {
-                    await bot.SendPhoto(chatId, e.PosterUrl,
+                    await bot.SendPhoto(chatId, e.PosterClientFileId,
                         caption: caption,
                         captionEntities: entities,
                         replyMarkup: markup);
@@ -360,13 +360,13 @@ public sealed class UpdateDispatcher(
                 }
 
                 // Overflow fallback: photo alone, then the details as text.
-                await bot.SendPhoto(chatId, e.PosterUrl);
+                await bot.SendPhoto(chatId, e.PosterClientFileId);
                 await bot.SendMessage(chatId, details, replyMarkup: markup, entities: entities);
                 return;
             }
             catch (Telegram.Bot.Exceptions.ApiRequestException ex) when (ex.Message.Contains("wrong file identifier") || ex.Message.Contains("Bad Request"))
             {
-                logger.LogWarning(ex, "Poster URL failed, fallback to text. Event {Id}", e.Id);
+                logger.LogWarning(ex, "Poster ClientFileId failed, fallback to text. Event {Id}", e.Id);
             }
         }
 

@@ -199,7 +199,7 @@ public sealed partial class AdminDispatcher
             ]));
     }
 
-    private async Task DeleteChannelAsync(CallbackQuery callback, int idx)
+private async Task DeleteChannelAsync(CallbackQuery callback, int idx)
     {
         var chatId = callback.Message!.Chat.Id;
         var c = conversations.For(chatId);
@@ -214,97 +214,7 @@ public sealed partial class AdminDispatcher
         await ShowChannelAdminAsync(chatId);
     }
 
-    // ---- Admin accounts (§3/§5.2) ------------------------------------------------------
-
-    /// <summary>Lists admins with edit/delete actions; add entry-point; SuperAdmin shielded.</summary>
-    private async Task ShowAdminsMenuAsync(long chatId)
-    {
-        var list = await api.GetAsync<List<TenantAdminDto>>("api/settings/admins",
-            actorTelegramId: chatId, isAdmin: true) ?? [];
-
-        if (list.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("admins_none"));
-        }
-
-        foreach (var a in list)
-        {
-            var role = a.Role == Domain.Enums.BotAdminRole.SuperAdmin
-                ? S("admins_role_super") : S("admins_role_admin");
-            var state = a.IsActive ? S("admins_active") : S("admins_inactive");
-
-            var row = new List<InlineKeyboardButton>();
-            if (a.Role != Domain.Enums.BotAdminRole.SuperAdmin)
-            {
-                row.Add(InlineKeyboardButton.WithCallbackData(
-                    a.IsActive ? S("admins_deactivate_btn") : S("admins_activate_btn"),
-                    $"adminstoggle:{a.Id}"));
-                row.Add(InlineKeyboardButton.WithCallbackData("🗑", $"adminsdel:{a.Id}"));
-            }
-            row.Add(InlineKeyboardButton.WithCallbackData(S("admins_edit_user_btn"), $"adminsedit:{a.Id}"));
-
-            await bot.SendMessage(chatId,
-                $"👤 {a.Username}\n🆔 {a.TelegramUserId}\n{role} — {state}",
-                replyMarkup: new InlineKeyboardMarkup([row]));
-        }
-
-        await bot.SendMessage(chatId, S("admins_add_btn") + ":",
-            replyMarkup: AddBack([[
-                InlineKeyboardButton.WithCallbackData(S("admins_add_btn"), "adminsadd")]]));
-    }
-
-private async Task ToggleAdminAsync(long chatId, AdminConversation c, Guid id)
-    {
-        var list = await api.GetAsync<List<TenantAdminDto>>("api/settings/admins",
-            actorTelegramId: chatId, isAdmin: true) ?? [];
-        var target = list.FirstOrDefault(a => a.Id == id);
-        if (target is null)
-        {
-            await bot.SendMessage(chatId, "❌ ادمین یافت نشد");
-            return;
-        }
-
-        try
-        {
-            // Use camelCase for JSON property to match backend expectations
-            await api.PatchAsync<object>($"api/settings/admins/{id}",
-                new { isActive = !target.IsActive }, actorTelegramId: chatId, isAdmin: true);
-            gate.Invalidate(target.TelegramUserId);
-            await bot.SendMessage(chatId, S("admins_toggled_toast"));
-        }
-        catch (AdminApiException ex) when (ex.Status == 409)
-        {
-            await bot.SendMessage(chatId, S("admins_super_protected"));
-        }
-        catch (Exception ex)
-        {
-            await bot.SendMessage(chatId, "❌ خطا در تغییر وضعیت: " + ex.Message);
-        }
-        await ShowAdminsMenuAsync(chatId);
-    }
-
-    private async Task DeleteAdminAsync(long chatId, AdminConversation c, Guid id)
-    {
-        var list = await api.GetAsync<List<TenantAdminDto>>("api/settings/admins",
-            actorTelegramId: chatId, isAdmin: true) ?? [];
-        var target = list.FirstOrDefault(a => a.Id == id);
-        
-        try
-        {
-            await api.DeleteAsync($"api/settings/admins/{id}", actorTelegramId: chatId, isAdmin: true);
-            if (target != null) gate.Invalidate(target.TelegramUserId);
-            await bot.SendMessage(chatId, S("admins_deleted_toast"));
-        }
-        catch (AdminApiException ex) when (ex.Status == 409)
-        {
-            await bot.SendMessage(chatId, S("admins_super_protected"));
-        }
-        catch (Exception ex)
-        {
-            await bot.SendMessage(chatId, "❌ خطا در حذف ادمین: " + ex.Message);
-        }
-        await ShowAdminsMenuAsync(chatId);
-    }
+    // Admin accounts (§3/§5.2) moved to AdminDispatcher.AdminAccounts.cs
 
     // ---- Invoice / notification policy (spec §8.2) ------------------------------------------
 

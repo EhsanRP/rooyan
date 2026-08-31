@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -10,18 +9,18 @@ using Serilog.Context;
 namespace RooyanEventHandler.Api.Middleware;
 
 /// <summary>
-/// Logs incoming requests and outgoing responses with full context.
-/// Captures: method, path, query, headers (sanitized), body, response status, duration, correlation ID.
+/// Comprehensive request/response logging with full context and data.
+/// Logs: method, path, query, headers (sanitized), body, response status, duration, correlation ID, user info.
 /// </summary>
-public sealed class RequestResponseLoggingMiddleware
+public sealed class DetailedRequestLoggingMiddleware
 {
     private readonly RequestDelegate _next;
-    private readonly ILogger<RequestResponseLoggingMiddleware> _logger;
+    private readonly ILogger<DetailedRequestLoggingMiddleware> _logger;
     private readonly IConfiguration _configuration;
 
-    public RequestResponseLoggingMiddleware(
+    public DetailedRequestLoggingMiddleware(
         RequestDelegate next,
-        ILogger<RequestResponseLoggingMiddleware> logger,
+        ILogger<DetailedRequestLoggingMiddleware> logger,
         IConfiguration configuration)
     {
         _next = next;
@@ -33,17 +32,26 @@ public sealed class RequestResponseLoggingMiddleware
     {
         var correlationId = context.TraceIdentifier;
         var stopwatch = Stopwatch.StartNew();
+        var startTime = DateTimeOffset.UtcNow;
 
-        // Enrich all logs within this request with correlation ID
+        // Extract user info from claims
+        var botInstanceId = context.User.FindFirst("bot_instance_id")?.Value;
+        var telegramUserId = context.User.FindFirst("actor_telegram_id")?.Value;
+        var actorType = context.User.FindFirst("actor_type")?.Value;
+
+        // Enrich all logs within this request with correlation ID and user context
         using (LogContext.PushProperty("CorrelationId", correlationId))
         using (LogContext.PushProperty("RequestPath", context.Request.Path))
         using (LogContext.PushProperty("RequestMethod", context.Request.Method))
         using (LogContext.PushProperty("UserAgent", context.Request.Headers.UserAgent.FirstOrDefault()))
         using (LogContext.PushProperty("ClientIp", GetClientIp(context)))
+        using (LogContext.PushProperty("BotInstanceId", botInstanceId))
+        using (LogContext.PushProperty("TelegramUserId", telegramUserId))
+        using (LogContext.PushProperty("ActorType", actorType))
         {
             // Read and log request
             var requestBody = await ReadRequestBodyAsync(context.Request);
-            LogRequest(context, requestBody);
+            LogRequest(context, requestBody, startTime);
 
             // Capture response
             var originalBodyStream = context.Response.Body;
@@ -60,7 +68,7 @@ public sealed class RequestResponseLoggingMiddleware
                 context.Response.Body = originalBodyStream;
 
                 var responseBody = await ReadResponseBodyAsync(responseBodyStream);
-                LogResponse(context, responseBody, stopwatch.ElapsedMilliseconds);
+                LogResponse(context, responseBody, stopwatch.ElapsedMilliseconds, startTime);
 
                 await responseBodyStream.CopyToAsync(originalBodyStream);
             }
@@ -86,7 +94,7 @@ public sealed class RequestResponseLoggingMiddleware
             totalRead += read;
         }
         
-        var body = Encoding.UTF8.GetString(buffer, 0, totalRead);
+        var body = System.Text.Encoding.UTF8.GetString(buffer, 0, totalRead);
         request.Body.Position = 0;
         return SanitizeJson(body);
     }
@@ -118,7 +126,7 @@ public sealed class RequestResponseLoggingMiddleware
             {
                 WriteSanitized(writer, doc.RootElement);
             }
-            return Encoding.UTF8.GetString(output.WrittenSpan);
+            return System.Text.Encoding.UTF8.GetString(output.WrittenSpan);
         }
         catch
         {
@@ -191,33 +199,38 @@ public sealed class RequestResponseLoggingMiddleware
         return sensitiveKeywords.Any(k => propertyName.Contains(k));
     }
 
-    private void LogRequest(HttpContext context, string body)
+    private void LogRequest(HttpContext context, string body, DateTimeOffset startTime)
     {
         var logLevel = _configuration.GetValue("Logging:RequestResponse:Level", "Information");
         var level = Enum.TryParse<LogLevel>(logLevel, out var l) ? l : LogLevel.Information;
 
         _logger.Log(level,
-            "HTTP {Method} {Path} {QueryString} | CorrelationId: {CorrelationId} | ClientIp: {ClientIp} | Body: {Body}",
+            "HTTP {Method} {Path} {QueryString} | CorrelationId: {CorrelationId} | BotInstanceId: {BotInstanceId} | TelegramUserId: {TelegramUserId} | ActorType: {ActorType} | ClientIp: {ClientIp} | Timestamp: {Timestamp} | Body: {Body}",
             context.Request.Method,
             context.Request.Path,
             context.Request.QueryString,
             context.TraceIdentifier,
+            context.User.FindFirst("bot_instance_id")?.Value ?? "unknown",
+            context.User.FindFirst("actor_telegram_id")?.Value ?? "unknown",
+            context.User.FindFirst("actor_type")?.Value ?? "unknown",
             GetClientIp(context),
+            startTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             string.IsNullOrWhiteSpace(body) ? "(empty)" : body);
     }
 
-    private void LogResponse(HttpContext context, string body, long elapsedMs)
+    private void LogResponse(HttpContext context, string body, long elapsedMs, DateTimeOffset startTime)
     {
         var logLevel = _configuration.GetValue("Logging:RequestResponse:Level", "Information");
         var level = Enum.TryParse<LogLevel>(logLevel, out var l) ? l : LogLevel.Information;
 
         _logger.Log(level,
-            "HTTP {Method} {Path} => {StatusCode} | CorrelationId: {CorrelationId} | Duration: {Duration}ms | Body: {Body}",
+            "HTTP {Method} {Path} => {StatusCode} | CorrelationId: {CorrelationId} | Duration: {Duration}ms | Timestamp: {Timestamp} | Body: {Body}",
             context.Request.Method,
             context.Request.Path,
             context.Response.StatusCode,
             context.TraceIdentifier,
             elapsedMs,
+            startTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
             string.IsNullOrWhiteSpace(body) ? "(empty)" : body);
     }
 

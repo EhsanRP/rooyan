@@ -106,7 +106,7 @@ public sealed class SubmitReceiptHandler(
         submission.Files = request.Files.Select((f, i) => new PaymentReceiptFile
         {
             SubmissionId = submission.Id,
-            TelegramFileId = f.TelegramFileId,
+            ClientFileId = f.TelegramFileId, // This comes from client bot
             MimeType = f.MimeType,
             SizeBytes = f.SizeBytes,
             FileContent = f.FileContent,

@@ -6,6 +6,9 @@ using RooyanEventHandler.Application.Features.Events;
 using RooyanEventHandler.Application.Features.Invoices;
 using RooyanEventHandler.Contracts.Common;
 using RooyanEventHandler.Contracts.Events;
+using RooyanEventHandler.Application.Abstractions;
+using RooyanEventHandler.Api.Security;
+using System.Security.Claims;
 
 namespace RooyanEventHandler.Api.Controllers;
 
@@ -97,13 +100,20 @@ public sealed class EventsController(IMediator mediator) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Download event poster image.</summary>
-    [HttpGet("{id:guid}/poster")]
-    public async Task<IActionResult> Poster(Guid id, CancellationToken ct)
+    /// <summary>Uploads photo for client bot — admin bot sends bytes, backend forwards to client bot, returns client's file_id.</summary>
+    [HttpPost("upload-photo-for-client-bot")]
+    [ProducesResponseType(typeof(UploadPhotoForClientBotResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UploadPhotoForClientBot(CancellationToken ct)
     {
-        var result = await mediator.Send(new GetPosterFileContentQuery(id), ct);
-        if (result is null) return NotFound();
-        return File(result.Content, result.MimeType, result.FileName);
+        using var ms = new MemoryStream();
+        await Request.Body.CopyToAsync(ms, ct);
+        var bytes = ms.ToArray();
+
+        // Get the admin's chat id from the actor claim
+        var adminChatId = long.TryParse(User.FindFirstValue(BotCredentialClaims.TelegramUserId), out var id) ? id : 0;
+
+        var result = await mediator.Send(new UploadPhotoForClientBotCommand(bytes, adminChatId), ct);
+        return Ok(result);
     }
 }
 

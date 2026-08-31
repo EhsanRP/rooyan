@@ -37,6 +37,26 @@ public enum AdminStep
     /// <summary>Current guide's body.</summary>
     GuideContent,
 
+    // ---- Edit-event wizard (separate from create) ----
+    /// <summary>Edit: select field to change.</summary>
+    EditSelectField,
+    /// <summary>Edit: event name.</summary>
+    EditEvtName,
+    /// <summary>Edit: description.</summary>
+    EditEvtDesc,
+    /// <summary>Edit: capacity.</summary>
+    EditEvtCapacity,
+    /// <summary>Edit: price.</summary>
+    EditEvtPrice,
+    /// <summary>Edit: date.</summary>
+    EditEvtDate,
+    /// <summary>Edit: time.</summary>
+    EditEvtTime,
+    /// <summary>Edit: location.</summary>
+    EditEvtLocation,
+    /// <summary>Edit: poster photo or skip.</summary>
+    EditEvtPoster,
+
     // ---- Reviews ----
     /// <summary>Awaiting rejection reason for a payment.</summary>
     PayRejectReason,
@@ -123,14 +143,11 @@ public sealed class AdminConversation
     /// <summary>Draft location.</summary>
     public string DraftLocation { get; set; } = string.Empty;
 
-    /// <summary>Draft poster file id (legacy).</summary>
-    public string? DraftPosterFileId { get; set; }
+    /// <summary>Draft poster file id for admin bot.</summary>
+    public string? DraftPosterAdminFileId { get; set; }
 
-    /// <summary>Draft poster image bytes for cross-bot serving.</summary>
-    public byte[]? DraftPosterFileContent { get; set; }
-
-    /// <summary>Draft poster image MIME type.</summary>
-    public string? DraftPosterMimeType { get; set; }
+    /// <summary>Draft poster file id for client bot.</summary>
+    public string? DraftPosterClientFileId { get; set; }
 
     /// <summary>How many guide sections the admin declared.</summary>
     public int GuideCount { get; set; }
@@ -190,6 +207,12 @@ public sealed class AdminConversation
 
     /// <summary>Index of event being edited in EventCache.</summary>
     public int EditingEventIndex { get; set; } = -1;
+
+    /// <summary>Current edit step (1-5).</summary>
+    public int EditStep { get; set; } = 0;
+
+    /// <summary>Total edit steps (5).</summary>
+    public int EditTotalSteps { get; set; } = 5;
 
     /// <summary>Last pending-payments cache.</summary>
     public List<PendingPaymentDto> PayCache { get; set; } = [];

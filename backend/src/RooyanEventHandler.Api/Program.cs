@@ -147,8 +147,8 @@ try
 // Error envelope FIRST so everything below is covered (spec §14).
     app.UseMiddleware<ErrorEnvelopeMiddleware>();
 
-    // Structured request/response logging (spec §22)
-    app.UseMiddleware<RequestResponseLoggingMiddleware>();
+    // Detailed structured request/response logging (spec §22)
+    app.UseMiddleware<DetailedRequestLoggingMiddleware>();
 
     // Swagger: always on in Development; other environments require
     // appsettings "Swagger": { "Enabled": true } (spec §15 keeps /swagger for dev).

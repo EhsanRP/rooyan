@@ -106,20 +106,44 @@ public sealed partial class AdminDispatcher(
         if (c.Step == AdminStep.EvtPoster && message.Photo is { Length: > 0 })
         {
             var photo = message.Photo.OrderBy(p => p.FileSize).Last();
-            c.DraftPosterFileId = photo.FileId;
-
-            // Download the file from Telegram to store bytes for cross-bot serving
+            
+            // Admin bot gets its own file_id first
+            c.DraftPosterAdminFileId = photo.FileId;
+            
+            // Download bytes to forward to client bot
+            byte[]? photoBytes = null;
             try
             {
                 var fileInfo = await bot.GetFile(photo.FileId);
                 using var ms = new MemoryStream();
                 await bot.DownloadFile(fileInfo, ms);
-                c.DraftPosterFileContent = ms.ToArray();
-                c.DraftPosterMimeType = "image/jpeg"; // Telegram photos are JPEG
+                photoBytes = ms.ToArray();
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Failed to download poster file {FileId}", photo.FileId);
+            }
+
+            // Forward to client bot to get its file_id
+            if (photoBytes != null)
+            {
+                var clientFileId = await api.UploadPhotoForClientBotAsync(photoBytes, chatId);
+                if (!string.IsNullOrEmpty(clientFileId))
+                {
+                    c.DraftPosterClientFileId = clientFileId;
+                }
+            }
+
+            // For edit mode: update and return to manage view
+            if (c.EditingEventIndex >= 0)
+            {
+                if (!string.IsNullOrEmpty(c.DraftPosterAdminFileId))
+                    await UpdateEventFieldAsync(chatId, c, "PosterAdminFileId", c.DraftPosterAdminFileId);
+                if (!string.IsNullOrEmpty(c.DraftPosterClientFileId))
+                    await UpdateEventFieldAsync(chatId, c, "PosterClientFileId", c.DraftPosterClientFileId);
+                c.DraftPosterAdminFileId = null;
+                c.DraftPosterClientFileId = null;
+                return;
             }
 
             await AskGuideCountAsync(chatId, c);
@@ -239,6 +263,159 @@ public sealed partial class AdminDispatcher(
                     break;
                 }
                 await AskGuideCountAsync(chatId, c);
+                break;
+
+            // ---- Edit-event wizard steps ----
+            case AdminStep.EditSelectField:
+                // Handled by callback router
+                break;
+
+            case AdminStep.EditEvtName when text.Length > 0:
+                await UpdateEventFieldAsync(chatId, c, "Name", text);
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtDesc;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_desc_prompt"),
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtDesc:
+                await UpdateEventFieldAsync(chatId, c, "DescriptionText", text);
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtCapacity;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_capacity_prompt"),
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtCapacity:
+                if (text.Trim() is "00" or "۰۰")
+                {
+                    await UpdateEventFieldAsync(chatId, c, "Capacity", (int?)null);
+                }
+                else if (int.TryParse(text.Trim(), out var editCap) && editCap > 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "Capacity", editCap);
+                }
+                else
+                {
+                    await bot.SendMessage(chatId, S("wizard_capacity_bad"));
+                    break;
+                }
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtPrice;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_price_prompt"),
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtPrice:
+                if (long.TryParse(text.Trim(), out var editPrice) && editPrice >= 0)
+                {
+                    await UpdateEventFieldAsync(chatId, c, "PriceRial", editPrice);
+                }
+                else
+                {
+                    await bot.SendMessage(chatId, S("wizard_price_bad"));
+                    break;
+                }
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtDate;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + "📅 تاریخ جدید را وارد کنید (مثلاً ۱۴۰۵/۰۶/۱۵):",
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtDate:
+                await UpdateEventFieldAsync(chatId, c, "DateText", text);
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtTime;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + "⏰ ساعت جدید را وارد کنید (مثلاً ۱۸:۳۰):",
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtTime:
+                await UpdateEventFieldAsync(chatId, c, "TimeText", text);
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtLocation;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + "📍 مکان جدید را وارد کنید:",
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtLocation:
+                await UpdateEventFieldAsync(chatId, c, "LocationText", text);
+                c.EditStep++;
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    c.Step = AdminStep.EditEvtPoster;
+                    await bot.SendMessage(chatId,
+                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_poster_prompt"),
+                        replyMarkup: CancelKeyboard());
+                }
+                else
+                {
+                    await FinishEditAsync(chatId, c);
+                }
+                break;
+
+            case AdminStep.EditEvtPoster:
+                // Text means skip, photo handled above
+                if (text is not ("رد" or "رد"))
+                {
+                    await bot.SendMessage(chatId, "فقط عکس بفرستید یا «رد» برای رد شدن.");
+                }
+                else
+                {
+                    c.EditStep++;
+                }
+                if (c.EditStep <= c.EditTotalSteps)
+                {
+                    await FinishEditAsync(chatId, c);
+                }
                 break;
 
             case AdminStep.EvtGuideCount:
@@ -517,7 +694,8 @@ public sealed partial class AdminDispatcher(
     {
         var c = conversations.For(chatId);
         c.Step = AdminStep.EvtName;
-        c.DraftPosterFileId = null;
+        c.DraftPosterAdminFileId = null;
+        c.DraftPosterClientFileId = null;
         c.Guides.Clear();
         await bot.SendMessage(chatId, S("wizard_name"), replyMarkup: CancelKeyboard());
     }
@@ -527,528 +705,6 @@ public sealed partial class AdminDispatcher(
     {
         c.Step = AdminStep.EvtGuideCount;
         await bot.SendMessage(chatId, S("wizard_guidecount"), replyMarkup: CancelKeyboard());
-    }
-
-    // ---- Events -------------------------------------------------------------------------
-
-    /// <summary>All events (any status), paginated; creation lives on the TOP keyboard.</summary>
-    private async Task ShowEventsAsync(long chatId, int page)
-    {
-        var events = await api.GetAsync<PagedResult<EventSummaryDto>>($"api/events?page={page}&pageSize={PageSize}",
-            actorTelegramId: chatId, isAdmin: true);
-        if (events is null || events.Items.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("events_none"));
-            return;
-        }
-
-        var c = conversations.For(chatId);
-        c.EventCache = events.Items.ToList();
-
-        var rows = c.EventCache
-            .Select((e, i) => new[]
-            {
-                InlineKeyboardButton.WithCallbackData($"{StatusIcon(e.Status)} {e.Name}", $"evm:{i}")
-            })
-            .ToList();
-
-        var nav = new List<InlineKeyboardButton>();
-        if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️", $"admev:{page - 1}"));
-        if (page < events.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("▶️", $"admev:{page + 1}"));
-        if (nav.Count > 0) rows.Add(nav.ToArray());
-
-        await bot.SendMessage(chatId, S("events_page", page, Math.Max(1, events.TotalPages)),
-            replyMarkup: new InlineKeyboardMarkup(rows));
-    }
-
-    private static string StatusIcon(EventStatus s) => s switch
-    {
-        EventStatus.Active => "🟢",
-        EventStatus.Completed => "✅",
-        _ => "🔴"
-    };
-
-    /// <summary>Manage menu for one cached event.</summary>
-    private async Task ShowEventManageAsync(long chatId, int idx)
-    {
-        var c = conversations.For(chatId);
-        if (idx < 0 || idx >= c.EventCache.Count)
-        {
-            return;
-        }
-
-        var e = c.EventCache[idx];
-
-        if (string.IsNullOrWhiteSpace(e.DeepLinkToken))
-        {
-            await bot.SendMessage(chatId, "❌ DeepLinkToken رویداد خالی است. رویداد را مجدداً باز کنید.");
-            return;
-        }
-
-        var editRows = new List<InlineKeyboardButton[]>
-        {
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_title"), $"evedit_title:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_price"), $"evedit_price:{idx}")
-            },
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_capacity"), $"evedit_capacity:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_desc"), $"evedit_desc:{idx}")
-            },
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_poster"), $"evedit_poster:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_delete"), $"evdelete:{idx}")
-            }
-        };
-
-        var rows = new List<InlineKeyboardButton[]>
-        {
-            new[] { InlineKeyboardButton.WithCallbackData(S("evt_link_btn"), $"evtlink:{idx}") },
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_manage_participants"), $"evparts:{idx}:1"),
-                InlineKeyboardButton.WithCallbackData(S("evt_manage_broadcast"), $"evbcast:{idx}")
-            },
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_manage_cancel"), $"evcancel:{idx}")
-            }
-        };
-
-        rows.AddRange(editRows);
-        rows.Add([InlineKeyboardButton.WithCallbackData(S("back_btn"), "home")]);
-
-        await bot.SendMessage(chatId,
-            $"{StatusIcon(e.Status)} {e.Name}\n🗓 {e.DateText} {e.TimeText}\n👥 {e.OccupiedCount}/{(e.IsUnlimitedCapacity ? "∞" : e.Capacity)}",
-            replyMarkup: new InlineKeyboardMarkup(rows));
-    }
-
-    /// <summary>Send event deep link to admin.</summary>
-    private async Task SendEventLinkAsync(long chatId, int idx)
-    {
-        var c = conversations.For(chatId);
-        if (idx < 0 || idx >= c.EventCache.Count)
-        {
-            return;
-        }
-
-        var e = c.EventCache[idx];
-        var botUsername = await api.GetClientBotUsernameAsync();
-        if (string.IsNullOrWhiteSpace(botUsername) || string.IsNullOrWhiteSpace(e.DeepLinkToken))
-        {
-            await bot.SendMessage(chatId, "❌ اطلاعات لینک ناقص است.");
-            return;
-        }
-
-        var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
-        await bot.SendMessage(chatId, $"🔗 لینک رویداد «{e.Name}»:\n{deepLink}");
-    }
-
-    // ---- Event edit handlers ------------------------------------------------------
-
-    private async Task StartEditTitleAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        c.EditingEventIndex = idx;
-        c.Step = AdminStep.EvtName;
-        await bot.SendMessage(chatId, S("wizard_name"), replyMarkup: CancelKeyboard());
-    }
-
-    private async Task StartEditPriceAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        c.EditingEventIndex = idx;
-        c.Step = AdminStep.EvtPrice;
-        await bot.SendMessage(chatId, S("wizard_price"), replyMarkup: CancelKeyboard());
-    }
-
-    private async Task StartEditCapacityAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        c.EditingEventIndex = idx;
-        c.Step = AdminStep.EvtCapacity;
-        await bot.SendMessage(chatId, S("wizard_capacity"), replyMarkup: CancelKeyboard());
-    }
-
-    private async Task StartEditDescriptionAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        c.EditingEventIndex = idx;
-        c.Step = AdminStep.EvtDesc;
-        await bot.SendMessage(chatId, S("wizard_desc"), replyMarkup: CancelKeyboard());
-    }
-
-    private async Task StartEditPosterAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        c.EditingEventIndex = idx;
-        c.Step = AdminStep.EvtPoster;
-        await bot.SendMessage(chatId, S("wizard_poster"), replyMarkup: CancelKeyboard());
-    }
-
-    private async Task ConfirmDeleteEventAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        var e = c.EventCache[idx];
-        c.EditingEventIndex = idx;
-        await bot.SendMessage(chatId,
-            $"⚠️ آیا مطمئن هستید که می‌خواهید رویداد «{e.Name}» را حذف کنید؟\nاین عمل غیرقابل بازگشت است.",
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("confirm_yes"), $"evdelete_yes:{idx}"),
-                 InlineKeyboardButton.WithCallbackData(S("confirm_no"), $"evdelete_no:{idx}")]
-            ]));
-    }
-
-    private async Task DeleteEventAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.EventCache.Count) return;
-        var e = c.EventCache[idx];
-        await api.PatchAsync<object>($"api/events/{e.Id}", new { Status = "Cancelled" }, actorTelegramId: chatId, isAdmin: true);
-        await bot.SendMessage(chatId, $"✅ رویداد «{e.Name}» لغو شد و دیگر نمایش داده نمی‌شود.");
-        conversations.Clear(chatId);
-        await ShowMainMenuAsync(chatId);
-    }
-
-    private async Task UpdateEventFieldAsync(long chatId, AdminConversation c, string field, object value)
-    {
-        if (c.EditingEventIndex < 0 || c.EditingEventIndex >= c.EventCache.Count) return;
-        var e = c.EventCache[c.EditingEventIndex];
-
-        var patch = new Dictionary<string, object> { [field] = value };
-
-        // Special handling for Capacity (null means unlimited)
-        if (field == "Capacity" && value is null)
-        {
-            patch["IsUnlimitedCapacity"] = true;
-        }
-
-        try
-        {
-            await api.PatchAsync<object>($"api/events/{e.Id}", patch, actorTelegramId: chatId, isAdmin: true);
-            await bot.SendMessage(chatId, $"✅ فیلد «{field}» بروزرسانی شد.");
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to update event {EventId} field {Field}", e.Id, field);
-            await bot.SendMessage(chatId, $"❌ خطا در بروزرسانی: {ex.Message}");
-        }
-
-        c.EditingEventIndex = -1;
-        c.Step = AdminStep.None;
-        await ShowEventManageAsync(chatId, c.EditingEventIndex);
-    }
-
-    /// <summary>Create-event wizard finalization (spec §11.1 steps 2–4).</summary>
-    private async Task CreateEventAsync(long chatId, AdminConversation c)
-    {
-        var result = await api.PostAsync<CreateEventResult>("api/events",
-            new
-            {
-                Name = c.DraftName,
-                DescriptionText = c.DraftDesc,
-                DescriptionEntitiesJson = c.DraftDescEntitiesJson,
-                Capacity = c.DraftCapacity,
-                IsUnlimitedCapacity = c.DraftCapacity is null,
-                PriceRial = c.DraftPrice,
-                DateText = c.DraftDate,
-                TimeText = c.DraftTime,
-                LocationText = c.DraftLocation,
-                PosterFileId = c.DraftPosterFileId,
-                PosterFileContent = c.DraftPosterFileContent,
-                PosterMimeType = c.DraftPosterMimeType,
-                OverCapacityPolicy = 0,
-                Guides = c.Guides
-            },
-            actorTelegramId: chatId, isAdmin: true);
-
-        conversations.Clear(chatId);
-
-        // Non-blocking nudge: without a receiving account users cannot pay (spec §11.2 step 6).
-        var methods = await api.GetAsync<List<RooyanEventHandler.Contracts.Payments.PaymentMethodDto>>(
-            "api/payments/methods", actorTelegramId: chatId, isAdmin: true) ?? [];
-
-        var clientBotUsername = await api.GetClientBotUsernameAsync();
-        var deepLink = string.IsNullOrEmpty(clientBotUsername)
-            ? "(لینک در دسترس نیست)"
-            : $"https://t.me/{clientBotUsername}?start=event_{result!.DeepLinkToken}";
-
-        await bot.SendMessage(chatId,
-            S("evt_created") + "\n" + S("evt_deeplink") +
-            $"\n{deepLink}");
-
-        if (methods.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("evt_no_bank_account"),
-                replyMarkup: new InlineKeyboardMarkup([[
-                    InlineKeyboardButton.WithCallbackData(S("settings_pay"), "setpay")]]));
-        }
-
-        await ShowMainMenuAsync(chatId);
-    }
-
-    // ---- Payments review -------------------------------------------------------------------
-
-    private async Task ShowPendingPaymentsAsync(long chatId)
-    {
-        var pending = await api.GetAsync<List<PendingPaymentDto>>("api/payments/pending",
-            actorTelegramId: chatId, isAdmin: true) ?? [];
-
-        var c = conversations.For(chatId);
-        c.PayCache = pending;
-
-        if (pending.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("pay_none"));
-            return;
-        }
-
-        foreach (var (p, i) in pending.Select((p, i) => (p, i)))
-        {
-            var card = S("pay_item", i + 1, p.PayerName, p.EventName,
-                Ui.FormatPrice(p.Amount), p.ReceiptFileCount);
-            var markup = new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("pay_approve_btn"), $"payok:{i}"),
-                 InlineKeyboardButton.WithCallbackData(S("pay_reject_btn"), $"payrej:{i}")]
-            ]);
-
-            try
-            {
-                var files = await api.GetAsync<List<string>>($"api/payments/{p.PaymentId}/receipts",
-                    actorTelegramId: chatId, isAdmin: true) ?? [];
-
-                if (files.Count == 1)
-                {
-                    // Single photo + review card merged as its caption.
-                    await bot.SendPhoto(chatId, files[0], caption: card, replyMarkup: markup);
-                    continue;
-                }
-
-                if (files.Count > 1)
-                {
-                    // Telegram API limitation: albums cannot carry buttons —
-                    // album first, card immediately after.
-                    await bot.SendMediaGroup(chatId,
-                        files.Take(10).Select(f => (Telegram.Bot.Types.IAlbumInputMedia)new Telegram.Bot.Types.InputMediaPhoto(f)));
-                }
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not render receipts for payment {PaymentId}", p.PaymentId);
-            }
-
-            await bot.SendMessage(chatId, card, replyMarkup: markup);
-        }
-    }
-
-    // ---- Edit-request review -----------------------------------------------------------------
-
-    private async Task ShowPendingEditsAsync(long chatId)
-    {
-        var pending = await api.GetAsync<List<PendingEditRequestDto>>("api/registration-edit-requests/pending",
-            actorTelegramId: chatId, isAdmin: true) ?? [];
-
-        var c = conversations.For(chatId);
-        c.EditCache = pending;
-
-        if (pending.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("edits_none"));
-            return;
-        }
-
-        foreach (var (er, i) in pending.Select((er, i) => (er, i)))
-        {
-            await bot.SendMessage(chatId,
-                S("edit_item", i + 1, er.RequesterName, er.CreatedAt),
-                replyMarkup: new InlineKeyboardMarkup([
-                    [InlineKeyboardButton.WithCallbackData(S("edit_approve_btn"), $"edok:{i}"),
-                     InlineKeyboardButton.WithCallbackData(S("edit_reject_btn"), $"edrej:{i}")]
-                ]));
-        }
-    }
-
-    // ---- Participants (§11.3) -------------------------------------------------------------
-
-    private async Task ShowParticipantsAsync(long chatId, AdminConversation c, int eventIdx, int page)
-    {
-        if (eventIdx < 0 || eventIdx >= c.EventCache.Count)
-        {
-            return;
-        }
-
-        var eventId = c.EventCache[eventIdx].Id;
-        c.PartsEventId = eventId;
-
-        var page_ = await api.GetAsync<PagedResult<EventParticipantDto>>(
-            $"api/events/{eventId}/participants?page={page}&pageSize={PageSize}",
-            actorTelegramId: chatId, isAdmin: true);
-
-        if (page_ is null || page_.Items.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("parts_none"));
-            return;
-        }
-
-        c.PartCache = page_.Items.ToList();
-
-        var rows = c.PartCache
-            .Select((p, i) => new[]
-            {
-                InlineKeyboardButton.WithCallbackData(
-                    $"{(p.IsMain ? "★" : "")} {p.FirstName} {p.LastName}", $"partsel:{i}")
-            })
-            .ToList();
-
-        var nav = new List<InlineKeyboardButton>();
-        if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️", $"evparts:{eventIdx}:{page - 1}"));
-        if (page < page_.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("▶️", $"evparts:{eventIdx}:{page + 1}"));
-        if (nav.Count > 0) rows.Add(nav.ToArray());
-
-        await bot.SendMessage(chatId, S("parts_title", page, Math.Max(1, page_.TotalPages)),
-            replyMarkup: new InlineKeyboardMarkup(rows));
-    }
-
-    /// <summary>Action sheet for one selected participant.</summary>
-    private async Task ShowParticipantActionsAsync(CallbackQuery callback, int idx)
-    {
-        var chatId = callback.Message!.Chat.Id;
-        var c = conversations.For(chatId);
-        if (idx < 0 || idx >= c.PartCache.Count)
-        {
-            await bot.AnswerCallbackQuery(callback.Id);
-            return;
-        }
-
-        var p = c.PartCache[idx];
-        var deleteRow = new[] { InlineKeyboardButton.WithCallbackData(S("part_delete_btn"), $"partdel:{idx}") };
-        var buttons = new List<InlineKeyboardButton[]> { deleteRow };
-
-        if (p.TelegramUserId is not null)
-        {
-            buttons.Add([InlineKeyboardButton.WithCallbackData(S("part_block_btn"), $"partblock:{idx}")]);
-        }
-
-        buttons.Add([InlineKeyboardButton.WithCallbackData(S("part_back"), $"evparts:0:1")]);
-
-        await bot.AnswerCallbackQuery(callback.Id);
-        await bot.SendMessage(chatId, S("part_info", p.FirstName, p.LastName, p.PhoneNumber, p.RegistrationStatus),
-            replyMarkup: new InlineKeyboardMarkup(buttons));
-    }
-
-    /// <summary>Removal requires the money-refunded confirmation step (spec §11.3 step 4).</summary>
-    private async Task AskRefundConfirmAsync(CallbackQuery callback, int idx)
-    {
-        var chatId = callback.Message!.Chat.Id;
-        var c = conversations.For(chatId);
-        if (idx >= c.PartCache.Count)
-        {
-            return;
-        }
-
-        var p = c.PartCache[idx];
-        c.RejectEditId = p.RegistrationParticipantId;
-
-        await bot.AnswerCallbackQuery(callback.Id);
-        await bot.SendMessage(chatId, S("part_delete_confirm", p.FirstName, p.LastName),
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("refund_yes"), "refund:yes"),
-                 InlineKeyboardButton.WithCallbackData(S("refund_no"), "refund:no")]
-            ]));
-    }
-
-    private async Task CompleteRemovalAsync(CallbackQuery callback, bool refunded)
-    {
-        var chatId = callback.Message!.Chat.Id;
-        var c = conversations.For(chatId);
-        var rpId = c.RejectEditId;
-
-        var participant = c.PartCache.First(p => p.RegistrationParticipantId == rpId);
-
-        await api.PostAsync<object>("api/participants/remove",
-            new
-            {
-                RegistrationId = participant.RegistrationId,
-                RegistrationParticipantId = participant.RegistrationParticipantId,
-                MoneyRefunded = refunded,
-                Note = refunded ? "بازگشت وجه توسط ادمین تأیید شد" : null
-            },
-            actorTelegramId: chatId, isAdmin: true);
-
-        await bot.AnswerCallbackQuery(callback.Id, S("done_toast"));
-        await bot.SendMessage(chatId, S(refunded ? "part_removed_refunded" : "part_removed"));
-    }
-
-    private async Task BlockAsync(CallbackQuery callback, int idx, bool block)
-    {
-        var chatId = callback.Message!.Chat.Id;
-        var c = conversations.For(chatId);
-        if (idx >= c.PartCache.Count)
-        {
-            return;
-        }
-
-        var targetUserId = c.PartCache[idx].BotUserId;
-        if (targetUserId is null)
-        {
-            await bot.AnswerCallbackQuery(callback.Id, S("block_none"));
-            return;
-        }
-
-        await api.PostAsync<object>(block ? "api/participants/block" : "api/participants/unblock",
-            new { BotUserId = targetUserId, Reason = "Admin action from bot" },
-            actorTelegramId: chatId, isAdmin: true);
-
-        await bot.AnswerCallbackQuery(callback.Id, S("done_toast"));
-    }
-
-    // ---- Broadcasts (§11.4 / §11.5) -----------------------------------------------------------
-
-    private async Task BeginBroadcastAsync(long chatId, int type, Guid eventId)
-    {
-        var c = conversations.For(chatId);
-        c.BcastType = type;
-        c.BcastEventId = eventId;
-        c.Step = AdminStep.BcastText;
-
-        await bot.SendMessage(chatId, S("bc_text_prompt"), replyMarkup: CancelKeyboard());
-    }
-
-    /// <summary>Preview with recipient count before queueing (spec §11.4 steps 2–4).</summary>
-    private async Task PreviewBroadcastAsync(long chatId, AdminConversation c)
-    {
-        var preview = await api.PostAsync<BroadcastPreviewResult>("api/broadcasts/preview",
-            new { Type = c.BcastType, EventId = c.BcastType == 1 ? c.BcastEventId : (Guid?)null, Text = c.BcastText },
-            actorTelegramId: chatId, isAdmin: true);
-
-        c.BcastPreviewCount = preview?.RecipientCount ?? 0;
-
-        await bot.SendMessage(chatId, S("bc_preview", c.BcastText, c.BcastPreviewCount),
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("bc_send_btn"), "bcsend"),
-                 InlineKeyboardButton.WithCallbackData(S("bc_edit_btn"), "bcedit"),
-                 InlineKeyboardButton.WithCallbackData(S("bc_cancel_btn"), "bccancel")]
-            ]));
-    }
-
-    private async Task QueueBroadcastAsync(long chatId, AdminConversation c)
-    {
-        await api.PostAsync<object>("api/broadcasts",
-            new
-            {
-                Type = c.BcastType,
-                EventId = c.BcastType == 1 ? c.BcastEventId : (Guid?)null,
-                Text = c.BcastText
-            },
-            actorTelegramId: chatId, isAdmin: true);
-
-        conversations.Clear(chatId);
-        await bot.SendMessage(chatId, S("bc_queued", c.BcastPreviewCount),
-            replyMarkup: new ReplyKeyboardRemove());
-        await ShowMainMenuAsync(chatId);
     }
 
     // ---- Callback router ------------------------------------------------------------------------
@@ -1248,6 +904,7 @@ public sealed partial class AdminDispatcher(
                 c.Step = AdminStep.DiscValue;
                 await bot.SendMessage(chatId, S("disc_value_prompt"), replyMarkup: CancelKeyboard());
                 break;
+
             case var d when d.StartsWith("ddisable:"):
                 await bot.AnswerCallbackQuery(callback.Id, S("done_toast"));
                 {
@@ -1260,14 +917,17 @@ public sealed partial class AdminDispatcher(
                 }
                 await ShowDiscountListAsync(chatId);
                 break;
+
             case var d when d.StartsWith("ddetail:"):
                 await bot.AnswerCallbackQuery(callback.Id);
                 await ShowDiscountDetailAsync(chatId, int.Parse(d[8..]));
                 break;
+
             case var d when d.StartsWith("ddel:"):
                 await bot.AnswerCallbackQuery(callback.Id);
                 await DeleteDiscountAsync(chatId, int.Parse(d[5..]));
                 break;
+
             case "setpay":
                 await bot.AnswerCallbackQuery(callback.Id);
                 await ShowPayAdminAsync(chatId);
@@ -1350,182 +1010,47 @@ public sealed partial class AdminDispatcher(
                 break;
 
             case var d when d.StartsWith("hist_parts:"):
-                {
-                    var parts = d.Split(':');
-                    await bot.AnswerCallbackQuery(callback.Id);
-                    await ShowPaymentHistoryParticipantsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
-                    break;
-                }
+            {
+                var parts = d.Split(':');
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowPaymentHistoryParticipantsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
+                break;
+            }
 
             case var d when d.StartsWith("hist_pay:"):
-                {
-                    var parts = d.Split(':');
-                    await bot.AnswerCallbackQuery(callback.Id);
-                    await ShowParticipantPaymentsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
-                    break;
-                }
+            {
+                var parts = d.Split(':');
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowParticipantPaymentsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
+                break;
+            }
         }
     }
 
-    private async Task CompleteCachedEventAsync(long chatId, AdminConversation c, int idx, bool cancel)
+    // ---- Edit-request review -----------------------------------------------------------------
+
+    private async Task ShowPendingEditsAsync(long chatId)
     {
-        if (idx < 0 || idx >= c.EventCache.Count)
-        {
-            return;
-        }
-
-        var eventId = c.EventCache[idx].Id;
-        await api.PostAsync<object>($"api/events/{eventId}/{(cancel ? "cancel" : "complete")}",
-            cancel ? new { Reason = "توسط ادمین لغو شد" } : new { },
-            actorTelegramId: chatId, isAdmin: true);
-    }
-
-    private async Task ApproveCachedPaymentAsync(long chatId, AdminConversation c, int idx)
-    {
-        if (idx < 0 || idx >= c.PayCache.Count)
-        {
-            return;
-        }
-
-        await api.PostAsync<object>($"api/payments/{c.PayCache[idx].PaymentId}/approve",
-            new { }, actorTelegramId: chatId, isAdmin: true);
-    }
-
-    // ---- Payment history (سوابق پرداخت) -------------------------------------------------
-
-    private async Task ShowPaymentHistoryEventsAsync(long chatId, int page)
-    {
-        var events = await api.GetAsync<PagedResult<EventSummaryDto>>($"api/events?page={page}&pageSize={PageSize}",
-            actorTelegramId: chatId, isAdmin: true);
-        if (events is null || events.Items.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("events_none"));
-            return;
-        }
-
-        var c = conversations.For(chatId);
-        c.HistoryEventCache = events.Items.ToList();
-
-        var rows = c.HistoryEventCache
-            .Select((e, i) => new[] { InlineKeyboardButton.WithCallbackData($"{StatusIcon(e.Status)} {e.Name}", $"hist_parts:{i}:1") })
-            .ToList();
-
-        var nav = new List<InlineKeyboardButton>();
-        if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️ قبلی", $"hist_ev:{page - 1}"));
-        if (page < events.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("بعدی ▶️", $"hist_ev:{page + 1}"));
-        if (nav.Count > 0) rows.Add(nav.ToArray());
-
-        await bot.SendMessage(chatId, S("hist_title"),
-            replyMarkup: new InlineKeyboardMarkup(rows));
-    }
-
-    private async Task ShowPaymentHistoryParticipantsAsync(long chatId, int eventIdx, int page)
-    {
-        var c = conversations.For(chatId);
-        if (eventIdx < 0 || eventIdx >= c.HistoryEventCache.Count) return;
-        var eventId = c.HistoryEventCache[eventIdx].Id;
-        c.HistoryEventId = eventId;
-
-        var page_ = await api.GetAsync<PagedResult<EventParticipantDto>>(
-            $"api/events/{eventId}/participants?page={page}&pageSize={PageSize}",
-            actorTelegramId: chatId, isAdmin: true);
-
-        if (page_ is null || page_.Items.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("parts_none"));
-            return;
-        }
-
-        c.HistoryPartCache = page_.Items.ToList();
-
-        var rows = c.HistoryPartCache
-            .Select((p, i) => new[] { InlineKeyboardButton.WithCallbackData($"{(p.IsMain ? "⭐" : "👤")} {p.FirstName} {p.LastName}", $"hist_pay:{i}:0") })
-            .ToList();
-
-        var nav = new List<InlineKeyboardButton>();
-        if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️ قبلی", $"hist_parts:{eventIdx}:{page - 1}"));
-        if (page < page_.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("بعدی ▶️", $"hist_parts:{eventIdx}:{page + 1}"));
-        if (nav.Count > 0) rows.Add(nav.ToArray());
-        rows.Add([InlineKeyboardButton.WithCallbackData(S("hist_back_events"), "hist_ev:1")]);
-
-        await bot.SendMessage(chatId, S("hist_parts_title", c.HistoryEventCache[eventIdx].Name),
-            replyMarkup: new InlineKeyboardMarkup(rows));
-    }
-
-    private async Task ShowParticipantPaymentsAsync(long chatId, int partIdx, int dummy)
-    {
-        var c = conversations.For(chatId);
-        if (partIdx < 0 || partIdx >= c.HistoryPartCache.Count) return;
-        var p = c.HistoryPartCache[partIdx];
-        if (p.BotUserId is null) { await bot.SendMessage(chatId, S("hist_no_payments")); return; }
-
-        var payments = await api.GetAsync<List<PaymentHistoryDto>>(
-            $"api/payments/history?eventId={c.HistoryEventId}&botUserId={p.BotUserId}",
+        var pending = await api.GetAsync<List<PendingEditRequestDto>>("api/registration-edit-requests/pending",
             actorTelegramId: chatId, isAdmin: true) ?? [];
 
-        if (payments.Count == 0)
+        var c = conversations.For(chatId);
+        c.EditCache = pending;
+
+        if (pending.Count == 0)
         {
-            await bot.SendMessage(chatId, S("hist_no_payments"));
+            await bot.SendMessage(chatId, S("edits_none"));
             return;
         }
 
-        foreach (var pay in payments)
+        foreach (var (er, i) in pending.Select((er, i) => (er, i)))
         {
-            var statusText = pay.Status == "Approved" ? S("hist_pay_status_approved")
-                : pay.Status == "Rejected" ? S("hist_pay_status_rejected")
-                : S("hist_pay_status_pending");
-            var card = S("hist_pay_item", p.FirstName + " " + p.LastName, Ui.FormatPrice(pay.Amount), statusText, pay.SubmittedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-");
-
-            try
-            {
-                var fileIds = await api.GetAsync<List<string>>($"api/payments/{pay.PaymentId}/receipts",
-                    actorTelegramId: chatId, isAdmin: true) ?? [];
-
-                if (fileIds.Count == 1)
-                {
-                    var fileBytes = await api.GetFileBytesAsync($"api/payments/{pay.PaymentId}/receipt-files/0",
-                        actorTelegramId: chatId, isAdmin: true);
-                    if (fileBytes is not null)
-                    {
-                        using var ms = new MemoryStream(fileBytes);
-                        await bot.SendPhoto(chatId, InputFile.FromStream(ms, "receipt.jpg"), caption: card);
-                        continue;
-                    }
-                }
-                if (fileIds.Count > 1)
-                {
-                    var media = new List<IAlbumInputMedia>();
-                    for (int i = 0; i < Math.Min(fileIds.Count, 10); i++)
-                    {
-                        var fileBytes = await api.GetFileBytesAsync($"api/payments/{pay.PaymentId}/receipt-files/{i}",
-                            actorTelegramId: chatId, isAdmin: true);
-                        if (fileBytes is not null)
-                        {
-                            var ms = new MemoryStream(fileBytes);
-                            media.Add(new InputMediaPhoto(InputFile.FromStream(ms, $"receipt_{i}.jpg")) { Caption = i == 0 ? card : null });
-                        }
-                    }
-                    if (media.Count > 0)
-                    {
-                        await bot.SendMediaGroup(chatId, media);
-                        continue;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not render history receipts for payment {PaymentId}", pay.PaymentId);
-            }
-
-            await bot.SendMessage(chatId, card);
+            await bot.SendMessage(chatId,
+                S("edit_item", i + 1, er.RequesterName, er.CreatedAt),
+                replyMarkup: new InlineKeyboardMarkup([
+                    [InlineKeyboardButton.WithCallbackData(S("edit_approve_btn"), $"edok:{i}"),
+                     InlineKeyboardButton.WithCallbackData(S("edit_reject_btn"), $"edrej:{i}")]
+                ]));
         }
-
-        await bot.SendMessage(chatId, S("hist_back_parts"),
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData(S("hist_back_events"), "hist_ev:1")]
-            ]));
     }
 }
-
-
-

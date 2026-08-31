@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
+using RooyanEventHandler.Application.Abstractions;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
+using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 
 namespace RooyanEventHandler.Infrastructure.Telegram;
@@ -15,7 +17,7 @@ namespace RooyanEventHandler.Infrastructure.Telegram;
 ///   BotUser.IsTelegramBlocked.
 /// Never performs unbounded synchronous loops — one message per call.
 /// </summary>
-public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector protector)
+public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector protector) : ITelegramFileSender
 {
     private readonly ConcurrentDictionary<Guid, ITelegramBotClient> _clients = new();
 
@@ -51,6 +53,49 @@ public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector prot
             catch (ApiRequestException ex) when (ex.ErrorCode == 429 && attempt < 3)
             {
                 // Rate limited: back off (respect RetryAfter when provided).
+                var wait = ex.Parameters.RetryAfter is { } seconds
+                    ? TimeSpan.FromSeconds(seconds + 1)
+                    : TimeSpan.FromSeconds(Math.Pow(2, ++attempt));
+                await Task.Delay(wait, cancellationToken);
+                attempt++;
+            }
+            catch (Exception) when (attempt < 3)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, ++attempt)), cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sends a photo to a chat for the given tenant and returns the file_id.
+    /// </summary>
+    /// <param name="botInstanceId">Tenant id (client bot).</param>
+    /// <param name="photoBytes">Photo bytes.</param>
+    /// <param name="chatId">Chat id to send the photo to (where the photo will be uploaded).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Telegram file_id of the uploaded photo, or null on failure.</returns>
+    public async Task<string?> SendPhotoAsync(Guid botInstanceId, byte[] photoBytes, long chatId, CancellationToken cancellationToken)
+    {
+        var client = await GetClientAsync(botInstanceId, cancellationToken);
+
+        var attempt = 0;
+        while (true)
+        {
+            try
+            {
+                using var ms = new MemoryStream(photoBytes);
+                var message = await client.SendPhoto(
+                    chatId: chatId,
+                    photo: InputFile.FromStream(ms, "photo.jpg"),
+                    cancellationToken: cancellationToken);
+                return message.Photo?.LastOrDefault()?.FileId;
+            }
+            catch (ApiRequestException ex) when (ex.ErrorCode == 403)
+            {
+                return null;
+            }
+            catch (ApiRequestException ex) when (ex.ErrorCode == 429 && attempt < 3)
+            {
                 var wait = ex.Parameters.RetryAfter is { } seconds
                     ? TimeSpan.FromSeconds(seconds + 1)
                     : TimeSpan.FromSeconds(Math.Pow(2, ++attempt));

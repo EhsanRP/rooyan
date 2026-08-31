@@ -16,8 +16,11 @@ public class PaymentReceiptFile : BaseEntity
     /// <summary>Parent submission batch.</summary>
     public Guid SubmissionId { get; set; }
 
-    /// <summary>Telegram file id as received (may become stale — use StorageObjectKey).</summary>
-    public string TelegramFileId { get; set; } = string.Empty;
+    /// <summary>Telegram file id as received by admin bot (when admin received the receipt).</summary>
+    public string? AdminFileId { get; set; }
+
+    /// <summary>Telegram file id as received by client bot (when client received the receipt).</summary>
+    public string? ClientFileId { get; set; }
 
     /// <summary>Key/path of the persisted copy in storage; null until download completes.</summary>
     public string? StorageObjectKey { get; set; }

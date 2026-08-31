@@ -721,13 +721,10 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                     b.Property<bool>("OverCapacityClosed")
                         .HasColumnType("boolean");
 
-                    b.Property<byte[]>("PosterFileContent")
-                        .HasColumnType("bytea");
-
-                    b.Property<string>("PosterFileId")
+                    b.Property<string>("PosterAdminFileId")
                         .HasColumnType("text");
 
-                    b.Property<string>("PosterMimeType")
+                    b.Property<string>("PosterClientFileId")
                         .HasColumnType("text");
 
                     b.Property<long>("PriceRial")
@@ -1047,6 +1044,12 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AdminFileId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClientFileId")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1074,10 +1077,6 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("TelegramFileId")
-                        .IsRequired()
-                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
