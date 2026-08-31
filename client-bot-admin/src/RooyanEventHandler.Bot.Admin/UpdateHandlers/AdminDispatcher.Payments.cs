@@ -42,22 +42,35 @@ public sealed partial class AdminDispatcher
 
             try
             {
-                var files = await api.GetAsync<List<string>>($"api/payments/{p.PaymentId}/receipts",
+                var fileInfos = await api.GetAsync<List<ReceiptFileInfo>>($"api/payments/{p.PaymentId}/receipts",
                     actorTelegramId: chatId, isAdmin: true) ?? [];
 
-                if (files.Count == 1)
+                if (fileInfos.Count == 1)
                 {
-                    // Single photo + review card merged as its caption.
-                    await bot.SendPhoto(chatId, files[0], caption: card, replyMarkup: markup);
-                    continue;
+                    // Use AdminFileId for admin bot
+                    var adminFileId = fileInfos[0].AdminFileId;
+                    if (!string.IsNullOrEmpty(adminFileId))
+                    {
+                        await bot.SendPhoto(chatId, adminFileId, caption: card, replyMarkup: markup);
+                        continue;
+                    }
                 }
-
-                if (files.Count > 1)
+                if (fileInfos.Count > 1)
                 {
-                    // Telegram API limitation: albums cannot carry buttons —
-                    // album first, card immediately after.
-                    await bot.SendMediaGroup(chatId,
-                        files.Take(10).Select(f => (Telegram.Bot.Types.IAlbumInputMedia)new Telegram.Bot.Types.InputMediaPhoto(f)));
+                    var media = new List<IAlbumInputMedia>();
+                    for (int idx = 0; idx < Math.Min(fileInfos.Count, 10); idx++)
+                    {
+                        var adminFileId = fileInfos[idx].AdminFileId;
+                        if (!string.IsNullOrEmpty(adminFileId))
+                        {
+                            media.Add(new InputMediaPhoto(adminFileId) { Caption = idx == 0 ? card : null });
+                        }
+                    }
+                    if (media.Count > 0)
+                    {
+                        await bot.SendMediaGroup(chatId, media);
+                        continue;
+                    }
                 }
             }
             catch (Exception ex)
