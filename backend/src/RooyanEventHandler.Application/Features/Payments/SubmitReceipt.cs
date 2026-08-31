@@ -107,27 +107,34 @@ public sealed class SubmitReceiptHandler(
         // Process files: client bot provides ClientFileId and FileContent
         // We'll also forward to admin bot to get AdminFileId
         var receiptFiles = new List<PaymentReceiptFile>();
-        
+
+        // Get the first active admin for this tenant to send receipt photos to
+        var adminUser = await db.BotAdmins
+            .Where(a => a.BotInstanceId == botId && a.IsActive && a.TelegramUserId != 0)
+            .Select(a => a.TelegramUserId)
+            .FirstOrDefaultAsync(ct);
+
         for (int i = 0; i < request.Files.Count; i++)
         {
             var f = request.Files[i];
             string? adminFileId = null;
-            
+
             // If we have file content, forward to admin bot to get its file_id
-            if (f.FileContent != null && f.FileContent.Length > 0)
+            if (f.FileContent != null && f.FileContent.Length > 0 && adminUser != 0)
             {
                 // Get the paired admin bot instance
                 var adminBot = await db.BotInstances
                     .FirstOrDefaultAsync(b => b.AdminBotInstanceId == botId && b.DeletedAt == null, ct);
-                
+
                 if (adminBot != null)
                 {
                     try
                     {
+                        // Send photo to the first active admin's chat to get admin bot's file_id
                         var adminFileIdResult = await telegramSender.SendPhotoAsync(
                             adminBot.Id,
                             f.FileContent,
-                            0, // chatId will be determined by TenantTelegramSender.SendPhotoAsync
+                            adminUser, // Send to first active admin's chat
                             ct);
                         adminFileId = adminFileIdResult;
                     }

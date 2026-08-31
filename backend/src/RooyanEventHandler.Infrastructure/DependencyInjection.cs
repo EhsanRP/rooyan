@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using System.IO;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Infrastructure.Caching;
 using RooyanEventHandler.Infrastructure.Limits;
@@ -41,9 +42,11 @@ public static class DependencyInjection
         services.AddSingleton<IAppCache, MemoryAppCache>();
 
         // Security.
+        var keyRingPath = configuration["DataProtection:KeyRingPath"] 
+            ?? Path.Combine(AppContext.BaseDirectory, "dataprotection-keys");
+        
         services.AddDataProtection()
-                .PersistKeysToFileSystem(new DirectoryInfo(
-                    Path.Combine(AppContext.BaseDirectory, "dataprotection-keys")))
+                .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath))
                 .SetApplicationName("RooyanEventHandler");
         services.AddSingleton<IPasswordHasher, IdentityPasswordHasher>();
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
@@ -54,7 +57,6 @@ public static class DependencyInjection
         services.AddSingleton<INotificationTemplateRenderer>(sp =>
             new JsonNotificationTemplateRenderer(AppContext.BaseDirectory));
         services.AddScoped<TenantTelegramSender>();
-        services.AddScoped<ITelegramFileSender>(sp => sp.GetRequiredService<TenantTelegramSender>());
         services.AddScoped<Persistence.DatabaseSeeder>();
 
         return services;
