@@ -72,25 +72,6 @@ public sealed partial class AdminDispatcher
             return;
         }
 
-        var editRows = new List<InlineKeyboardButton[]>
-        {
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_title"), $"evedit_title:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_price"), $"evedit_price:{idx}")
-            },
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_capacity"), $"evedit_capacity:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_desc"), $"evedit_desc:{idx}")
-            },
-            new[]
-            {
-                InlineKeyboardButton.WithCallbackData(S("evt_edit_poster"), $"evedit_poster:{idx}"),
-                InlineKeyboardButton.WithCallbackData(S("evt_delete"), $"evdelete:{idx}")
-            }
-        };
-
         var rows = new List<InlineKeyboardButton[]>
         {
             new[] { InlineKeyboardButton.WithCallbackData(S("evt_link_btn"), $"evtlink:{idx}") },
@@ -103,14 +84,46 @@ public sealed partial class AdminDispatcher
             {
                 InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
                 InlineKeyboardButton.WithCallbackData(S("evt_manage_cancel"), $"evcancel:{idx}")
-            }
+            },
+            new[] { InlineKeyboardButton.WithCallbackData(S("evt_edit_menu"), $"ev_edit_menu:{idx}") },
+            new[] { InlineKeyboardButton.WithCallbackData(S("back_btn"), "home") }
         };
-
-        rows.AddRange(editRows);
-        rows.Add([InlineKeyboardButton.WithCallbackData(S("back_btn"), "home")]);
 
         await bot.SendMessage(chatId,
             $"{StatusIcon(e.Status)} {e.Name}\n🗓 {e.DateText} {e.TimeText}\n👥 {e.OccupiedCount}/{(e.IsUnlimitedCapacity ? "∞" : e.Capacity)}",
+            replyMarkup: new InlineKeyboardMarkup(rows));
+    }
+
+    /// <summary>Shows the edit sub-menu with all edit options.</summary>
+    private async Task ShowEditMenuAsync(long chatId, int idx)
+    {
+        var c = conversations.For(chatId);
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+
+        var e = c.EventCache[idx];
+
+        var rows = new List<InlineKeyboardButton[]>
+        {
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("edit_option_title"), $"evedit_title:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("edit_option_price"), $"evedit_price:{idx}")
+            },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("edit_option_capacity"), $"evedit_capacity:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("edit_option_desc"), $"evedit_desc:{idx}")
+            },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("edit_option_poster"), $"evedit_poster:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("edit_option_delete"), $"evdelete:{idx}")
+            },
+            new[] { InlineKeyboardButton.WithCallbackData(S("edit_back_btn"), $"evm:{idx}") }
+        };
+
+        await bot.SendMessage(chatId,
+            S("edit_menu_title", e.Name),
             replyMarkup: new InlineKeyboardMarkup(rows));
     }
 
@@ -141,65 +154,40 @@ public sealed partial class AdminDispatcher
     {
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
-        c.EditStep = 1;
-        c.EditTotalSteps = 5;
-        var e = c.EventCache[idx];
-        await bot.SendMessage(chatId,
-            S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_name_prompt"),
-            replyMarkup: CancelKeyboard());
         c.Step = AdminStep.EditEvtName;
+        await bot.SendMessage(chatId, S("edit_name_prompt"), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditPriceAsync(long chatId, AdminConversation c, int idx)
     {
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
-        c.EditStep = 1;
-        c.EditTotalSteps = 5;
-        var e = c.EventCache[idx];
-        await bot.SendMessage(chatId,
-            S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_price_prompt"),
-            replyMarkup: CancelKeyboard());
         c.Step = AdminStep.EditEvtPrice;
+        await bot.SendMessage(chatId, S("edit_price_prompt"), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditCapacityAsync(long chatId, AdminConversation c, int idx)
     {
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
-        c.EditStep = 1;
-        c.EditTotalSteps = 5;
-        var e = c.EventCache[idx];
-        await bot.SendMessage(chatId,
-            S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_capacity_prompt"),
-            replyMarkup: CancelKeyboard());
         c.Step = AdminStep.EditEvtCapacity;
+        await bot.SendMessage(chatId, S("edit_capacity_prompt"), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditDescriptionAsync(long chatId, AdminConversation c, int idx)
     {
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
-        c.EditStep = 1;
-        c.EditTotalSteps = 5;
-        var e = c.EventCache[idx];
-        await bot.SendMessage(chatId,
-            S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_desc_prompt"),
-            replyMarkup: CancelKeyboard());
         c.Step = AdminStep.EditEvtDesc;
+        await bot.SendMessage(chatId, S("edit_desc_prompt"), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditPosterAsync(long chatId, AdminConversation c, int idx)
     {
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
-        c.EditStep = 1;
-        c.EditTotalSteps = 5;
-        var e = c.EventCache[idx];
-        await bot.SendMessage(chatId,
-            S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_poster_prompt"),
-            replyMarkup: CancelKeyboard());
         c.Step = AdminStep.EditEvtPoster;
+        await bot.SendMessage(chatId, S("edit_poster_prompt"), replyMarkup: CancelKeyboard());
     }
 
     private async Task ConfirmDeleteEventAsync(long chatId, AdminConversation c, int idx)

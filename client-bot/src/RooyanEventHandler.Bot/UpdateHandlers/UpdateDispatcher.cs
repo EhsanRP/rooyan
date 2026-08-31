@@ -554,6 +554,16 @@ public sealed class UpdateDispatcher(
             },
             actorTelegramId: message.Chat.Id);
 
+        // Delete the message containing the receipt photo after submission
+        try
+        {
+            await bot.DeleteMessage(message.Chat.Id, message.MessageId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to delete receipt message {MessageId}", message.MessageId);
+        }
+
         await bot.SendMessage(message.Chat.Id, "✅ رسید دریافت شد؛ در انتظار بررسی ادمین.\nنتیجه از همین‌جا اعلام می‌شود.");
         conversations.Clear(message.Chat.Id);
     }

@@ -42,7 +42,8 @@ public sealed record SubmitReceiptResult(Guid PaymentId, PaymentStatus Status);
 public sealed class SubmitReceiptHandler(
     IAppDbContext db,
     ICurrentContext ctx,
-    IDateTime now) : IRequestHandler<SubmitReceiptCommand, SubmitReceiptResult>
+    IDateTime now,
+    ITelegramFileSender telegramSender) : IRequestHandler<SubmitReceiptCommand, SubmitReceiptResult>
 {
     /// <inheritdoc />
     public async Task<SubmitReceiptResult> Handle(SubmitReceiptCommand request, CancellationToken ct)
@@ -103,15 +104,54 @@ public sealed class SubmitReceiptHandler(
             Status = ReceiptSubmissionStatus.Received
         };
 
-        submission.Files = request.Files.Select((f, i) => new PaymentReceiptFile
+        // Process files: client bot provides ClientFileId and FileContent
+        // We'll also forward to admin bot to get AdminFileId
+        var receiptFiles = new List<PaymentReceiptFile>();
+        
+        for (int i = 0; i < request.Files.Count; i++)
         {
-            SubmissionId = submission.Id,
-            ClientFileId = f.TelegramFileId, // This comes from client bot
-            MimeType = f.MimeType,
-            SizeBytes = f.SizeBytes,
-            FileContent = f.FileContent,
-            SortOrder = i
-        }).ToList();
+            var f = request.Files[i];
+            string? adminFileId = null;
+            
+            // If we have file content, forward to admin bot to get its file_id
+            if (f.FileContent != null && f.FileContent.Length > 0)
+            {
+                // Get the paired admin bot instance
+                var adminBot = await db.BotInstances
+                    .FirstOrDefaultAsync(b => b.AdminBotInstanceId == botId && b.DeletedAt == null, ct);
+                
+                if (adminBot != null)
+                {
+                    try
+                    {
+                        var adminFileIdResult = await telegramSender.SendPhotoAsync(
+                            adminBot.Id,
+                            f.FileContent,
+                            0, // chatId will be determined by TenantTelegramSender.SendPhotoAsync
+                            ct);
+                        adminFileId = adminFileIdResult;
+                    }
+                    catch (Exception)
+                    {
+                        // Log but don't fail the submission
+                        // The file will still have ClientFileId
+                    }
+                }
+            }
+
+            receiptFiles.Add(new PaymentReceiptFile
+            {
+                SubmissionId = submission.Id,
+                ClientFileId = f.TelegramFileId, // This comes from client bot
+                AdminFileId = adminFileId, // This is set when admin bot receives the photo
+                MimeType = f.MimeType,
+                SizeBytes = f.SizeBytes,
+                FileContent = f.FileContent,
+                SortOrder = i
+            });
+        }
+
+        submission.Files = receiptFiles;
 
         db.ReceiptSubmissions.Add(submission);
 

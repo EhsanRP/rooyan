@@ -134,6 +134,16 @@ public sealed partial class AdminDispatcher(
                 }
             }
 
+            // Delete the message containing the photo after file_id transfer
+            try
+            {
+                await bot.DeleteMessage(chatId, message.MessageId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to delete poster message {MessageId}", message.MessageId);
+            }
+
             // For edit mode: update and return to manage view
             if (c.EditingEventIndex >= 0)
             {
@@ -152,154 +162,12 @@ public sealed partial class AdminDispatcher(
 
         switch (c.Step)
         {
-            case AdminStep.EvtName when text.Length > 0:
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "Name", text);
-                    break;
-                }
-                c.DraftName = text;
-                c.Step = AdminStep.EvtDesc;
-                await bot.SendMessage(chatId, S("wizard_desc"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtDesc:
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "DescriptionText", text);
-                    break;
-                }
-                c.DraftDesc = text;
-                c.Step = AdminStep.EvtCapacity;
-                await bot.SendMessage(chatId, S("wizard_capacity"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtCapacity:
-                if (text.Trim() is "00" or "۰۰")
-                {
-                    c.DraftCapacity = null;
-                }
-                else if (!int.TryParse(text.Trim(), out var cap) || cap <= 0)
-                {
-                    await bot.SendMessage(chatId, S("wizard_capacity_bad"));
-                    return;
-                }
-                else
-                {
-                    c.DraftCapacity = cap;
-                }
-
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "Capacity", c.DraftCapacity);
-                    break;
-                }
-
-                c.Step = AdminStep.EvtPrice;
-                await bot.SendMessage(chatId, S("wizard_price"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtPrice:
-                if (!long.TryParse(text.Trim(), out var price) || price < 0)
-                {
-                    await bot.SendMessage(chatId, S("wizard_price_bad"));
-                    return;
-                }
-                c.DraftPrice = price;
-
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "PriceRial", c.DraftPrice);
-                    break;
-                }
-
-                c.Step = AdminStep.EvtDate;
-                await bot.SendMessage(chatId, S("wizard_date"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtDate:
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "DateText", text);
-                    break;
-                }
-                c.DraftDate = text;
-                c.Step = AdminStep.EvtTime;
-                await bot.SendMessage(chatId, S("wizard_time"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtTime:
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "TimeText", text);
-                    break;
-                }
-                c.DraftTime = text;
-                c.Step = AdminStep.EvtLocation;
-                await bot.SendMessage(chatId, S("wizard_location"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtLocation:
-                if (c.EditingEventIndex >= 0)
-                {
-                    await UpdateEventFieldAsync(chatId, c, "LocationText", text);
-                    break;
-                }
-                c.DraftLocation = text;
-                c.Step = AdminStep.EvtPoster;
-                await bot.SendMessage(chatId, S("wizard_poster"), replyMarkup: CancelKeyboard());
-                break;
-
-            case AdminStep.EvtPoster:
-                // Text here means «رد» (skip poster) — the wizard MUST continue
-                // (bugfix: it previously fell through to the menu and died).
-                if (c.EditingEventIndex >= 0)
-                {
-                    // For edit, just skip poster change and go back to manage view
-                    await bot.SendMessage(chatId, "⏭️ پوستر بدون تغییر ماند.");
-                    c.EditingEventIndex = -1;
-                    c.Step = AdminStep.None;
-                    await ShowEventManageAsync(chatId, c.EditingEventIndex);
-                    break;
-                }
-                await AskGuideCountAsync(chatId, c);
-                break;
-
-            // ---- Edit-event wizard steps ----
-            case AdminStep.EditSelectField:
-                // Handled by callback router
-                break;
-
             case AdminStep.EditEvtName when text.Length > 0:
                 await UpdateEventFieldAsync(chatId, c, "Name", text);
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtDesc;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_desc_prompt"),
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
-                }
                 break;
 
             case AdminStep.EditEvtDesc:
                 await UpdateEventFieldAsync(chatId, c, "DescriptionText", text);
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtCapacity;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_capacity_prompt"),
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
-                }
                 break;
 
             case AdminStep.EditEvtCapacity:
@@ -314,19 +182,6 @@ public sealed partial class AdminDispatcher(
                 else
                 {
                     await bot.SendMessage(chatId, S("wizard_capacity_bad"));
-                    break;
-                }
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtPrice;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_price_prompt"),
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
                 }
                 break;
 
@@ -338,83 +193,30 @@ public sealed partial class AdminDispatcher(
                 else
                 {
                     await bot.SendMessage(chatId, S("wizard_price_bad"));
-                    break;
-                }
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtDate;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + "📅 تاریخ جدید را وارد کنید (مثلاً ۱۴۰۵/۰۶/۱۵):",
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
                 }
                 break;
 
             case AdminStep.EditEvtDate:
                 await UpdateEventFieldAsync(chatId, c, "DateText", text);
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtTime;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + "⏰ ساعت جدید را وارد کنید (مثلاً ۱۸:۳۰):",
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
-                }
                 break;
 
-            case AdminStep.EditEvtTime:
+case AdminStep.EditEvtTime:
                 await UpdateEventFieldAsync(chatId, c, "TimeText", text);
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtLocation;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + "📍 مکان جدید را وارد کنید:",
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
-                }
                 break;
 
             case AdminStep.EditEvtLocation:
                 await UpdateEventFieldAsync(chatId, c, "LocationText", text);
-                c.EditStep++;
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    c.Step = AdminStep.EditEvtPoster;
-                    await bot.SendMessage(chatId,
-                        S("edit_step", c.EditStep, c.EditTotalSteps) + "\n" + S("edit_poster_prompt"),
-                        replyMarkup: CancelKeyboard());
-                }
-                else
-                {
-                    await FinishEditAsync(chatId, c);
-                }
                 break;
 
             case AdminStep.EditEvtPoster:
                 // Text means skip, photo handled above
-                if (text is not ("رد" or "رد"))
+                if (text is "رد" or "رد")
                 {
-                    await bot.SendMessage(chatId, "فقط عکس بفرستید یا «رد» برای رد شدن.");
+                    await bot.SendMessage(chatId, "⏭️ پوستر بدون تغییر ماند.");
                 }
                 else
                 {
-                    c.EditStep++;
-                }
-                if (c.EditStep <= c.EditTotalSteps)
-                {
-                    await FinishEditAsync(chatId, c);
+                    await bot.SendMessage(chatId, "فقط عکس بفرستید یا «رد» برای رد شدن.");
                 }
                 break;
 
@@ -769,6 +571,11 @@ public sealed partial class AdminDispatcher(
                 }
                 break;
 
+            case var d when d.StartsWith("ev_edit_menu:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowEditMenuAsync(chatId, int.Parse(d[13..]));
+                break;
+
             case var d when d.StartsWith("evedit_title:"):
                 await bot.AnswerCallbackQuery(callback.Id);
                 await StartEditTitleAsync(chatId, c, int.Parse(d[13..]));
@@ -808,6 +615,11 @@ public sealed partial class AdminDispatcher(
                 await bot.AnswerCallbackQuery(callback.Id);
                 c.EditingEventIndex = -1;
                 await ShowEventManageAsync(chatId, int.Parse(d[12..]));
+                break;
+
+            case var d when d.StartsWith("edit_back_btn:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowEventManageAsync(chatId, int.Parse(d[14..]));
                 break;
 
             case var d when d.StartsWith("partsel:"):
