@@ -153,10 +153,68 @@ public sealed partial class AdminDispatcher(
                     await UpdateEventFieldAsync(chatId, c, "PosterClientFileId", c.DraftPosterClientFileId);
                 c.DraftPosterAdminFileId = null;
                 c.DraftPosterClientFileId = null;
+                
+                // Return to edit menu after poster update
+                await ShowEditMenuAsync(chatId, c.EditingEventIndex);
                 return;
             }
 
             await AskGuideCountAsync(chatId, c);
+            return;
+        }
+
+        // Handle photo in edit poster mode
+        if (c.Step == AdminStep.EditEvtPoster && message.Photo is { Length: > 0 })
+        {
+            var photo = message.Photo.OrderBy(p => p.FileSize).Last();
+            
+            // Admin bot gets its own file_id first
+            c.DraftPosterAdminFileId = photo.FileId;
+            
+            // Download bytes to forward to client bot
+            byte[]? photoBytes = null;
+            try
+            {
+                var fileInfo = await bot.GetFile(photo.FileId);
+                using var ms = new MemoryStream();
+                await bot.DownloadFile(fileInfo, ms);
+                photoBytes = ms.ToArray();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to download poster file {FileId}", photo.FileId);
+            }
+
+            // Forward to client bot to get its file_id
+            if (photoBytes != null)
+            {
+                var clientFileId = await api.UploadPhotoForClientBotAsync(photoBytes, chatId);
+                if (!string.IsNullOrEmpty(clientFileId))
+                {
+                    c.DraftPosterClientFileId = clientFileId;
+                }
+            }
+
+            // Delete the message containing the photo after file_id transfer
+            try
+            {
+                await bot.DeleteMessage(chatId, message.MessageId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to delete poster message {MessageId}", message.MessageId);
+            }
+
+            // Update and return to edit menu
+            if (!string.IsNullOrEmpty(c.DraftPosterAdminFileId))
+                await UpdateEventFieldAsync(chatId, c, "PosterAdminFileId", c.DraftPosterAdminFileId);
+            if (!string.IsNullOrEmpty(c.DraftPosterClientFileId))
+                await UpdateEventFieldAsync(chatId, c, "PosterClientFileId", c.DraftPosterClientFileId);
+            c.DraftPosterAdminFileId = null;
+            c.DraftPosterClientFileId = null;
+            
+            // Return to edit menu after poster update
+            await ShowEditMenuAsync(chatId, c.EditingEventIndex);
             return;
         }
 

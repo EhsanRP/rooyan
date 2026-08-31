@@ -226,10 +226,25 @@ public sealed partial class AdminDispatcher
             patch["IsUnlimitedCapacity"] = true;
         }
 
+        // Map database field names to Persian display names
+        var fieldDisplayName = field switch
+        {
+            "Name" => "نام",
+            "DescriptionText" => "توضیحات",
+            "Capacity" => "ظرفیت",
+            "PriceRial" => "قیمت",
+            "DateText" => "تاریخ",
+            "TimeText" => "ساعت",
+            "LocationText" => "مکان",
+            "PosterAdminFileId" => "پوستر",
+            "PosterClientFileId" => "پوستر",
+            _ => field
+        };
+
         try
         {
             await api.PatchAsync<object>($"api/events/{e.Id}", patch, actorTelegramId: chatId, isAdmin: true);
-            await bot.SendMessage(chatId, $"✅ فیلد «{field}» بروزرسانی شد.");
+            await bot.SendMessage(chatId, $"✅ فیلد «{fieldDisplayName}» بروزرسانی شد.");
         }
         catch (Exception ex)
         {
@@ -237,9 +252,8 @@ public sealed partial class AdminDispatcher
             await bot.SendMessage(chatId, $"❌ خطا در بروزرسانی: {ex.Message}");
         }
 
-        c.EditingEventIndex = -1;
-        c.Step = AdminStep.None;
-        await ShowEventManageAsync(chatId, c.EditingEventIndex);
+        // Return to edit menu after each field update
+        await ShowEditMenuAsync(chatId, c.EditingEventIndex);
     }
 
     /// <summary>Create-event wizard finalization (spec §11.1 steps 2–4).</summary>

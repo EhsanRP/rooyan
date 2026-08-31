@@ -565,6 +565,9 @@ public sealed class UpdateDispatcher(
         }
 
         await bot.SendMessage(message.Chat.Id, "✅ رسید دریافت شد؛ در انتظار بررسی ادمین.\nنتیجه از همین‌جا اعلام می‌شود.");
+
+        // Return to main menu after receipt submission
+        await ShowMainMenuAsync(message.Chat.Id);
         conversations.Clear(message.Chat.Id);
     }
 
