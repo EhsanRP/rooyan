@@ -50,6 +50,13 @@ public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector prot
                 // User blocked the bot / chat inaccessible — definitive condition.
                 return false;
             }
+            catch (ApiRequestException ex) when (ex.ErrorCode == 400)
+            {
+                // Definitive: chat not found, bot not started by the user, etc.
+                // Must NOT retry (each retry just burns seconds) and must NOT
+                // throw (one dead recipient must not poison the whole batch).
+                return false;
+            }
             catch (ApiRequestException ex) when (ex.ErrorCode == 429 && attempt < 3)
             {
                 // Rate limited: back off (respect RetryAfter when provided).
@@ -104,6 +111,11 @@ public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector prot
             }
             catch (ApiRequestException ex) when (ex.ErrorCode == 403)
             {
+                return null;
+            }
+            catch (ApiRequestException ex) when (ex.ErrorCode == 400)
+            {
+                // Definitive (chat not found, …) — no retry, no throw.
                 return null;
             }
             catch (ApiRequestException ex) when (ex.ErrorCode == 429 && attempt < 3)

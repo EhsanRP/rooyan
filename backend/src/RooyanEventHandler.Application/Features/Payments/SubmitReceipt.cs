@@ -117,19 +117,22 @@ public sealed class SubmitReceiptHandler(
             .Select(b => b.AdminBotInstanceId!.Value)
             .FirstOrDefaultAsync(ct);
 
-        // Get the first active admin for this tenant to send receipt photos to
-        var adminUser = adminBotId != Guid.Empty
+        // All active admin chats: the forward is tried on each in order until
+        // one succeeds. The first row is not guaranteed to have ever started
+        // the admin bot ("chat not found"), so single-target sends fail while
+        // another admin would work.
+        var adminChatIds = adminBotId != Guid.Empty
             ? await db.BotAdmins
                 .Where(a => a.BotInstanceId == adminBotId && a.IsActive && a.TelegramUserId != 0)
                 .Select(a => a.TelegramUserId)
-                .FirstOrDefaultAsync(ct)
-            : 0;
+                .ToListAsync(ct)
+            : [];
 
         if (adminBotId == Guid.Empty)
         {
             logger.LogWarning("Receipt forwarding skipped: client bot {BotId} has no linked admin bot", botId);
         }
-        else if (adminUser == 0)
+        else if (adminChatIds.Count == 0)
         {
             logger.LogWarning("Receipt forwarding skipped: no active admin found under admin bot {AdminBotId}", adminBotId);
         }
@@ -144,27 +147,34 @@ public sealed class SubmitReceiptHandler(
             {
                 logger.LogWarning("Receipt file {Index} has no FileContent; AdminFileId will stay null", i);
             }
-            else if (adminUser != 0 && adminBotId != Guid.Empty)
+            else if (adminChatIds.Count > 0 && adminBotId != Guid.Empty)
             {
-                try
+                foreach (var adminChatId in adminChatIds)
                 {
-                    // Send photo to the first active admin's chat to get admin bot's file_id
-                    var adminFileIdResult = await telegramSender.SendPhotoAsync(
-                        adminBotId,
-                        f.FileContent,
-                        adminUser, // Send to first active admin's chat
-                        ct);
-                    adminFileId = adminFileIdResult;
-                    if (adminFileId is null)
+                    try
                     {
-                        logger.LogWarning("Admin-bot photo forward returned null file_id (admin may not have started the admin bot)");
+                        // Send photo to an active admin's chat to get admin bot's file_id
+                        adminFileId = await telegramSender.SendPhotoAsync(
+                            adminBotId,
+                            f.FileContent,
+                            adminChatId,
+                            ct);
+                        if (adminFileId is not null)
+                        {
+                            break;
+                        }
+                        logger.LogDebug("Admin-bot photo forward to {ChatId} returned null; trying next admin", adminChatId);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log but don't fail the submission
+                        // The file will still have ClientFileId
+                        logger.LogDebug(ex, "Admin-bot photo forward to {ChatId} failed; trying next admin", adminChatId);
                     }
                 }
-                catch (Exception ex)
+                if (adminFileId is null)
                 {
-                    // Log but don't fail the submission
-                    // The file will still have ClientFileId
-                    logger.LogWarning(ex, "Admin-bot photo forward failed; AdminFileId will stay null");
+                    logger.LogWarning("Admin-bot photo forward failed for all {Count} admins; AdminFileId will stay null", adminChatIds.Count);
                 }
             }
 
