@@ -207,8 +207,10 @@ public sealed partial class AdminDispatcher
     {
         if (idx < 0 || idx >= c.EventCache.Count) return;
         var e = c.EventCache[idx];
-        await api.PatchAsync<object>($"api/events/{e.Id}", new { Status = "Cancelled" }, actorTelegramId: chatId, isAdmin: true);
-        await bot.SendMessage(chatId, $"✅ رویداد «{e.Name}» لغو شد و دیگر نمایش داده نمی‌شود.");
+        // Silent soft-delete: DELETE hides the event WITHOUT notifying users.
+        // (Cancel lives on a separate menu button and DOES notify participants.)
+        await api.DeleteAsync($"api/events/{e.Id}", actorTelegramId: chatId, isAdmin: true);
+        await bot.SendMessage(chatId, $"✅ رویداد «{e.Name}» حذف شد و دیگر نمایش داده نمی‌شود.");
         conversations.Clear(chatId);
         await ShowMainMenuAsync(chatId);
     }
@@ -220,10 +222,16 @@ public sealed partial class AdminDispatcher
 
         var patch = new Dictionary<string, object> { [field] = value };
 
-        // Special handling for Capacity (null means unlimited)
-        if (field == "Capacity" && value is null)
+        // Special handling for Capacity (null means unlimited).
+        // The backend only applies capacity when ChangeCapacity=true —
+        // without it the PATCH is a silent no-op (the old bug).
+        if (field == "Capacity")
         {
-            patch["IsUnlimitedCapacity"] = true;
+            patch["ChangeCapacity"] = true;
+            if (value is null)
+            {
+                patch["IsUnlimitedCapacity"] = true;
+            }
         }
 
         // Map database field names to Persian display names
@@ -319,9 +327,10 @@ public sealed partial class AdminDispatcher
     private async Task FinishEditAsync(long chatId, AdminConversation c)
     {
         await bot.SendMessage(chatId, S("edit_done"));
+        var idx = c.EditingEventIndex;
         c.EditingEventIndex = -1;
         c.EditStep = 0;
         c.Step = AdminStep.None;
-        await ShowEventManageAsync(chatId, c.EditingEventIndex);
+        await ShowEventManageAsync(chatId, idx);
     }
 }

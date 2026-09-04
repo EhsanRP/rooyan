@@ -57,6 +57,12 @@ public static class DependencyInjection
         services.AddSingleton<INotificationTemplateRenderer>(sp =>
             new JsonNotificationTemplateRenderer(AppContext.BaseDirectory));
         services.AddScoped<TenantTelegramSender>();
+        // Handlers depend on the ITelegramFileSender abstraction (SubmitReceipt,
+        // UploadPhotoForClientBot) while workers use the concrete type — both must
+        // resolve to the same scoped instance. Without this line every receipt
+        // submission fails with: Unable to resolve service for type
+        // 'ITelegramFileSender' (HTTP 500 on POST api/payments/receipts).
+        services.AddScoped<ITelegramFileSender>(sp => sp.GetRequiredService<TenantTelegramSender>());
         services.AddScoped<Persistence.DatabaseSeeder>();
 
         return services;

@@ -542,17 +542,29 @@ public sealed class UpdateDispatcher(
             logger.LogWarning(ex, "Failed to download receipt file {FileId}", photo.FileId);
         }
 
-        await api.PostAsync<object>("api/payments/receipts",
-            new
-            {
-                RegistrationId = c.RegistrationId,
-                MediaGroupId = message.MediaGroupId,
-                Files = new[]
+        try
+        {
+            await api.PostAsync<object>("api/payments/receipts",
+                new
                 {
-                    new { TelegramFileId = photo.FileId, MimeType = "image/jpeg", SizeBytes = photo.FileSize ?? 0L, FileContent = fileContent }
-                }
-            },
-            actorTelegramId: message.Chat.Id);
+                    RegistrationId = c.RegistrationId,
+                    MediaGroupId = message.MediaGroupId,
+                    Files = new[]
+                    {
+                        new { TelegramFileId = photo.FileId, MimeType = "image/jpeg", SizeBytes = photo.FileSize ?? 0L, FileContent = fileContent }
+                    }
+                },
+                actorTelegramId: message.Chat.Id);
+        }
+        catch (BackendApiException ex)
+        {
+            // Never leave the user hanging: report, reset to main menu.
+            logger.LogWarning(ex, "Receipt submission failed for RegistrationId={RegId}", c.RegistrationId);
+            await bot.SendMessage(message.Chat.Id, "❌ ثبت رسید ناموفق بود. لطفاً دوباره تلاش کنید یا با پشتیبانی در تماس باشید.");
+            await ShowMainMenuAsync(message.Chat.Id);
+            conversations.Clear(message.Chat.Id);
+            return;
+        }
 
         // Delete the message containing the receipt photo after submission
         try
@@ -633,6 +645,15 @@ public sealed class UpdateDispatcher(
     {
         var data = callback.Data ?? string.Empty;
         var chatId = callback.Message?.Chat.Id ?? 0;
+
+        // Single-message UX: the clicked menu message is removed before the next
+        // navigation message arrives. Plain system/confirmation texts are unaffected.
+        // Best-effort: stale or already-deleted messages are ignored, and answering
+        // the callback still works after the source message is deleted.
+        if (callback.Message is not null)
+        {
+            try { await bot.DeleteMessage(chatId, callback.Message.MessageId); } catch { /* already gone */ }
+        }
 
         switch (data)
         {

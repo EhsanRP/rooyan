@@ -226,6 +226,9 @@ public sealed class AdminConversation
     /// <summary>Event whose participants are being managed.</summary>
     public Guid PartsEventId { get; set; }
 
+    /// <summary>Index into EventCache of the event whose participants are open (for Back nav).</summary>
+    public int PartsEventIdx { get; set; } = -1;
+
     /// <summary>Payment-method admin rows cache.</summary>
     public List<PaymentMethodAdminDto> PayAdminCache { get; set; } = [];
 

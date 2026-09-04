@@ -575,6 +575,15 @@ case AdminStep.EditEvtTime:
         var chatId = callback.Message?.Chat.Id ?? 0;
         var c = conversations.For(chatId);
 
+        // Single-message UX: the clicked menu message is removed before the next
+        // navigation message arrives. Plain system/confirmation texts are unaffected.
+        // Best-effort: stale or already-deleted messages are ignored, and answering
+        // the callback still works after the source message is deleted.
+        if (callback.Message is not null)
+        {
+            try { await bot.DeleteMessage(chatId, callback.Message.MessageId); } catch { /* already gone */ }
+        }
+
         switch (data)
         {
             case "home":
@@ -620,6 +629,11 @@ case AdminStep.EditEvtTime:
                 await ShowParticipantsAsync(chatId, c, int.Parse(parts[1]), int.Parse(parts[2]));
                 break;
             }
+
+            case var d when d.StartsWith("partsback:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowEventManageAsync(chatId, int.Parse(d[10..]));
+                break;
 
             case var d when d.StartsWith("evbcast:"):
                 await bot.AnswerCallbackQuery(callback.Id);

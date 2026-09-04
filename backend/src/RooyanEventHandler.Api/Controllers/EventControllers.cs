@@ -91,12 +91,22 @@ public sealed class EventsController(IMediator mediator) : ControllerBase
 
     /// <summary>Cancels the event and notifies confirmed participants.</summary>
     /// <param name="id">Event id.</param>
-    /// <param name="reason">Optional reason delivered to users.</param>
+    /// <param name="body">Optional reason delivered to users.</param>
     /// <param name="ct">Cancellation.</param>
     [HttpPost("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid id, [FromBody] CancelEventBody body, CancellationToken ct)
     {
         await mediator.Send(new CancelEventCommand(id) { Reason = body?.Reason }, ct);
+        return NoContent();
+    }
+
+    /// <summary>Silent soft-delete: hides the event WITHOUT notifying users (unlike cancel).</summary>
+    /// <param name="id">Event id.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteEventCommand(id), ct);
         return NoContent();
     }
 

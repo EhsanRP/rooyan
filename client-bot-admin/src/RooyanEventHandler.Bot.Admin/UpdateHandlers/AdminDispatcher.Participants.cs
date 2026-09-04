@@ -24,6 +24,7 @@ public sealed partial class AdminDispatcher
 
         var eventId = c.EventCache[eventIdx].Id;
         c.PartsEventId = eventId;
+        c.PartsEventIdx = eventIdx;
 
         var page_ = await api.GetAsync<PagedResult<EventParticipantDto>>(
             $"api/events/{eventId}/participants?page={page}&pageSize={PageSize}",
@@ -49,6 +50,7 @@ public sealed partial class AdminDispatcher
         if (page > 1) nav.Add(InlineKeyboardButton.WithCallbackData("◀️", $"evparts:{eventIdx}:{page - 1}"));
         if (page < page_.TotalPages) nav.Add(InlineKeyboardButton.WithCallbackData("▶️", $"evparts:{eventIdx}:{page + 1}"));
         if (nav.Count > 0) rows.Add(nav.ToArray());
+        rows.Add([InlineKeyboardButton.WithCallbackData(S("back_btn"), $"partsback:{eventIdx}")]);
 
         await bot.SendMessage(chatId, S("parts_title", page, Math.Max(1, page_.TotalPages)),
             replyMarkup: new InlineKeyboardMarkup(rows));
@@ -74,7 +76,7 @@ public sealed partial class AdminDispatcher
             buttons.Add([InlineKeyboardButton.WithCallbackData(S("part_block_btn"), $"partblock:{idx}")]);
         }
 
-        buttons.Add([InlineKeyboardButton.WithCallbackData(S("part_back"), $"evparts:0:1")]);
+        buttons.Add([InlineKeyboardButton.WithCallbackData(S("part_back"), $"evparts:{c.PartsEventIdx}:1")]);
 
         await bot.AnswerCallbackQuery(callback.Id);
         await bot.SendMessage(chatId, S("part_info", p.FirstName, p.LastName, p.PhoneNumber, p.RegistrationStatus),
