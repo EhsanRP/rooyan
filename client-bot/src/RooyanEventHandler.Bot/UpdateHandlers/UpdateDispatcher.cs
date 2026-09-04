@@ -566,16 +566,10 @@ public sealed class UpdateDispatcher(
             return;
         }
 
-        // Delete the message containing the receipt photo after submission
-        try
-        {
-            await bot.DeleteMessage(message.Chat.Id, message.MessageId);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to delete receipt message {MessageId}", message.MessageId);
-        }
-
+        // The user's own receipt message stays: only bot-to-bot intermediate
+        // carriers are deleted (backend SendPhotoAsync removes its own forward
+        // right after capturing the file_id). Deleting the human's original
+        // would destroy their chat history with no benefit.
         await bot.SendMessage(message.Chat.Id, "✅ رسید دریافت شد؛ در انتظار بررسی ادمین.\nنتیجه از همین‌جا اعلام می‌شود.");
 
         // Return to main menu after receipt submission

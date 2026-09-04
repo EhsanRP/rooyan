@@ -134,15 +134,9 @@ public sealed partial class AdminDispatcher(
                 }
             }
 
-            // Delete the message containing the photo after file_id transfer
-            try
-            {
-                await bot.DeleteMessage(chatId, message.MessageId);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to delete poster message {MessageId}", message.MessageId);
-            }
+            // The admin's own poster message stays: only the bot-to-bot
+            // intermediate forward is deleted (backend removes its own carrier
+            // right after capturing the file_id).
 
             // For edit mode: update and return to manage view
             if (c.EditingEventIndex >= 0)
@@ -195,15 +189,9 @@ public sealed partial class AdminDispatcher(
                 }
             }
 
-            // Delete the message containing the photo after file_id transfer
-            try
-            {
-                await bot.DeleteMessage(chatId, message.MessageId);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to delete poster message {MessageId}", message.MessageId);
-            }
+            // The admin's own poster message stays: only the bot-to-bot
+            // intermediate forward is deleted (backend removes its own carrier
+            // right after capturing the file_id).
 
             // Update and return to edit menu
             if (!string.IsNullOrEmpty(c.DraftPosterAdminFileId))

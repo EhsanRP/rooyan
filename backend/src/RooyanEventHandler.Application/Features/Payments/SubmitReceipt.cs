@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
 using RooyanEventHandler.Domain.Entities;
@@ -43,7 +44,8 @@ public sealed class SubmitReceiptHandler(
     IAppDbContext db,
     ICurrentContext ctx,
     IDateTime now,
-    ITelegramFileSender telegramSender) : IRequestHandler<SubmitReceiptCommand, SubmitReceiptResult>
+    ITelegramFileSender telegramSender,
+    ILogger<SubmitReceiptHandler> logger) : IRequestHandler<SubmitReceiptCommand, SubmitReceiptResult>
 {
     /// <inheritdoc />
     public async Task<SubmitReceiptResult> Handle(SubmitReceiptCommand request, CancellationToken ct)
@@ -123,13 +125,26 @@ public sealed class SubmitReceiptHandler(
                 .FirstOrDefaultAsync(ct)
             : 0;
 
+        if (adminBotId == Guid.Empty)
+        {
+            logger.LogWarning("Receipt forwarding skipped: client bot {BotId} has no linked admin bot", botId);
+        }
+        else if (adminUser == 0)
+        {
+            logger.LogWarning("Receipt forwarding skipped: no active admin found under admin bot {AdminBotId}", adminBotId);
+        }
+
         for (int i = 0; i < request.Files.Count; i++)
         {
             var f = request.Files[i];
             string? adminFileId = null;
 
             // If we have file content, forward to admin bot to get its file_id
-            if (f.FileContent != null && f.FileContent.Length > 0 && adminUser != 0 && adminBotId != Guid.Empty)
+            if (f.FileContent == null || f.FileContent.Length == 0)
+            {
+                logger.LogWarning("Receipt file {Index} has no FileContent; AdminFileId will stay null", i);
+            }
+            else if (adminUser != 0 && adminBotId != Guid.Empty)
             {
                 try
                 {
@@ -140,11 +155,16 @@ public sealed class SubmitReceiptHandler(
                         adminUser, // Send to first active admin's chat
                         ct);
                     adminFileId = adminFileIdResult;
+                    if (adminFileId is null)
+                    {
+                        logger.LogWarning("Admin-bot photo forward returned null file_id (admin may not have started the admin bot)");
+                    }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // Log but don't fail the submission
                     // The file will still have ClientFileId
+                    logger.LogWarning(ex, "Admin-bot photo forward failed; AdminFileId will stay null");
                 }
             }
 

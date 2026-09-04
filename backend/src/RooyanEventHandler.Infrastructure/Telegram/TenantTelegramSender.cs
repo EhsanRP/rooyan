@@ -74,6 +74,12 @@ public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector prot
     /// <param name="chatId">Chat id to send the photo to (where the photo will be uploaded).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Telegram file_id of the uploaded photo, or null on failure.</returns>
+    /// <remarks>
+    /// File-id transfer policy: the sent message is only an intermediate carrier
+    /// for obtaining the bot-specific file_id, so it is deleted right after the
+    /// file_id is captured (best-effort). Human-authored originals live in the
+    /// bots' own chats and are never touched here.
+    /// </remarks>
     public async Task<string?> SendPhotoAsync(Guid botInstanceId, byte[] photoBytes, long chatId, CancellationToken cancellationToken)
     {
         var client = await GetClientAsync(botInstanceId, cancellationToken);
@@ -88,7 +94,13 @@ public sealed class TenantTelegramSender(IAppDbContext db, ISecretProtector prot
                     chatId: chatId,
                     photo: InputFile.FromStream(ms, "photo.jpg"),
                     cancellationToken: cancellationToken);
-                return message.Photo?.LastOrDefault()?.FileId;
+                var fileId = message.Photo?.LastOrDefault()?.FileId;
+
+                // Intermediate carrier — remove it now that file_id is captured.
+                try { await client.DeleteMessage(chatId, message.MessageId, cancellationToken); }
+                catch { /* already gone / no rights — file_id is what matters */ }
+
+                return fileId;
             }
             catch (ApiRequestException ex) when (ex.ErrorCode == 403)
             {
