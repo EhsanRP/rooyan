@@ -56,6 +56,15 @@ public sealed class PlatformBotsController(IMediator mediator) : ControllerBase
         await mediator.Send(new SetBotStatusCommand(id, request.Status), ct);
         return NoContent();
     }
+
+    /// <summary>Replaces a bot's Telegram token (BotFather revocation etc.).
+    /// Restart api/worker afterwards — Telegram clients are cached per process.</summary>
+    [HttpPatch("{id:guid}/token")]
+    public async Task<IActionResult> RotateToken(Guid id, [FromBody] RotateBotTokenRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new RotateBotTokenCommand(id, request.BotToken), ct);
+        return NoContent();
+    }
 }
 
 /// <summary>Plan management incl. feature switches/limits (platform scope only, spec §16–17).</summary>

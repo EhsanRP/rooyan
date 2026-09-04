@@ -26,5 +26,14 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Notification templates MUST ship next to the exe: the renderer reads
+       Resources/Messages/{locale}/{key}.json from AppContext.BaseDirectory
+       at runtime, in BOTH the API and the Worker. Without this rule
+       dotnet publish silently drops them and users receive raw keys
+       ("PaymentRejected", …) instead of Persian text. -->
+  <ItemGroup>
+    <Content Include="Resources/Messages/**/*.*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
 

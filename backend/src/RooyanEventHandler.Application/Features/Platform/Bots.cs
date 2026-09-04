@@ -318,6 +318,50 @@ public sealed class SetBotStatusHandler(
     }
 }
 
+// ─── Rotate Bot Token ─────────────────────────────────────────────────────
+
+/// <summary>Replaces a bot's Telegram token (PATCH …/token). Needed after BotFather
+/// revocation or when the stored token no longer matches the deployed bot.</summary>
+public sealed record RotateBotTokenCommand(Guid BotInstanceId, string BotToken) : ICommand;
+
+public sealed class RotateBotTokenValidator : AbstractValidator<RotateBotTokenCommand>
+{
+    public RotateBotTokenValidator()
+    {
+        RuleFor(x => x.BotInstanceId).NotEmpty();
+        RuleFor(x => x.BotToken).NotEmpty().MinimumLength(30);
+    }
+}
+
+public sealed class RotateBotTokenHandler(
+    IAppDbContext db,
+    ICurrentContext ctx,
+    IDateTime now,
+    ISecretProtector protector) : IRequestHandler<RotateBotTokenCommand>
+{
+    public async Task Handle(RotateBotTokenCommand request, CancellationToken ct)
+    {
+        if (!ctx.IsPlatformScope)
+            throw new ForbiddenException("Platform scope required.");
+
+        var bot = await db.BotInstances
+            .FirstOrDefaultAsync(b => b.Id == request.BotInstanceId && b.DeletedAt == null, ct)
+            ?? throw new NotFoundException(nameof(BotInstance), request.BotInstanceId);
+
+        bot.BotTokenEncrypted = protector.Protect(request.BotToken.Trim());
+
+        AuditWriter.Add(db, now.UtcNow, bot.Id, ctx.ActorType, ctx.ActorId,
+            "Platform.RotateBotToken", "BotInstance", bot.Id, success: true);
+
+        await db.SaveChangesAsync(ct);
+
+        // NOTE: API and Worker cache Telegram clients per process AND the bot
+        // process itself uses the token from its own appsettings — after rotation
+        // restart api/worker AND update the deployed bot's appsettings if its
+        // token changed as well.
+    }
+}
+
 // ─── Get Client Bot ───────────────────────────────────────────────────────
 
 /// <summary>Returns the client bot username for the current admin bot (GET /api/bots/me/client-bot).</summary>

@@ -40,6 +40,9 @@ public sealed class ProvisionBotRequest
 /// <summary>Change a bot's activation state.</summary>
 public sealed record SetBotStatusRequest(BotInstanceStatus Status);
 
+/// <summary>Replace a bot's Telegram token (e.g. after BotFather revocation).</summary>
+public sealed record RotateBotTokenRequest(string BotToken);
+
 /// <summary>Edit bot metadata.</summary>
 public sealed record UpdateBotRequest(string Name);
 
