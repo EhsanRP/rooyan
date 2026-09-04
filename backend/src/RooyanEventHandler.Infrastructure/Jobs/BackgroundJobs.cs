@@ -269,15 +269,26 @@ public sealed class NotificationDeliveryWorker(
                     var template = renderer.Render(notification.NotificationKey, "fa", placeholders);
 
                     var allDelivered = true;
-                    foreach (var (botUserId, telegramUserId) in recipients.Take(500))
+                    foreach (var (botUserId, telegramUserId, sendViaBotId) in recipients.Take(500))
                     {
+                        var senderBotId = sendViaBotId != Guid.Empty
+                            ? sendViaBotId
+                            : notification.BotInstanceId;
                         var delivered = await sender.SendTextAsync(
-                            notification.BotInstanceId, telegramUserId, template, ct);
+                            senderBotId, telegramUserId, template, ct);
 
-                        if (!delivered && botUserId is Guid uid)
+                        // Only BotUser rows carry IsTelegramBlocked. AllAdmins recipients
+                        // are BotAdmin ids — never touch BotUsers for them (the old code
+                        // did FirstAsync on BotUsers with an admin id and could throw or
+                        // flag the wrong row).
+                        if (!delivered && botUserId is Guid uid &&
+                            notification.RecipientScope != RecipientScopeType.AllAdmins)
                         {
-                            var user = await db.BotUsers.FirstAsync(u => u.Id == uid, ct);
-                            user.IsTelegramBlocked = true; // /start resets this (spec §21)
+                            var user = await db.BotUsers.FirstOrDefaultAsync(u => u.Id == uid, ct);
+                            if (user is not null)
+                            {
+                                user.IsTelegramBlocked = true; // /start resets this (spec §21)
+                            }
                         }
 
                         allDelivered &= delivered;
@@ -300,37 +311,71 @@ public sealed class NotificationDeliveryWorker(
         }
     }
 
-    private static async Task<List<(Guid? BotUserId, long TelegramUserId)>> ResolveRecipientsAsync(
+    /// <summary>
+    /// Resolves recipients plus the bot whose token must be used for sending.
+    /// Admin and client are SEPARATE bots: a user only chats with the client bot,
+    /// so user-facing scopes must be sent via the user's own (client) bot —
+    /// sending via the admin bot yields Telegram 403. Only AllAdmins is sent
+    /// via the notification's (admin) bot.
+    /// </summary>
+    private static async Task<List<(Guid? BotUserId, long TelegramUserId, Guid SendViaBotId)>> ResolveRecipientsAsync(
         IAppDbContext db, Notification notification, CancellationToken ct)
     {
         return notification.RecipientScope switch
         {
             RecipientScopeType.User when notification.RecipientId is { } userId =>
                 await db.BotUsers.Where(u => u.Id == userId && !u.IsAdminBlocked)
-                    .Select(u => new ValueTuple<Guid?, long>((Guid?)u.Id, u.TelegramUserId))
+                    .Select(u => new ValueTuple<Guid?, long, Guid>((Guid?)u.Id, u.TelegramUserId, u.BotInstanceId))
                     .ToListAsync(ct),
 
             RecipientScopeType.AllAdmins =>
                 await db.BotAdmins.Where(a => a.BotInstanceId == notification.BotInstanceId &&
                                               a.IsActive && a.TelegramUserId != 0)
-                    .Select(a => new ValueTuple<Guid?, long>((Guid?)a.Id, a.TelegramUserId))
+                    .Select(a => new ValueTuple<Guid?, long, Guid>((Guid?)a.Id, a.TelegramUserId, notification.BotInstanceId))
                     .ToListAsync(ct),
 
             RecipientScopeType.EventConfirmedParticipants when notification.RecipientId is { } eventId =>
                 await db.Registrations.Where(r => r.EventId == eventId && r.Status == RegistrationStatus.Confirmed)
-                    .Select(r => new ValueTuple<Guid?, long>((Guid?)r.BotUserId, r.BotUser.TelegramUserId))
+                    .Select(r => new ValueTuple<Guid?, long, Guid>((Guid?)r.BotUserId, r.BotUser.TelegramUserId, r.BotInstanceId))
                     .Distinct()
                     .ToListAsync(ct),
 
             RecipientScopeType.EligibleUsers =>
-                await db.BotUsers.Where(u => u.BotInstanceId == notification.BotInstanceId &&
-                                             !u.IsAdminBlocked && !u.IsTelegramBlocked &&
-                                             u.LastStartedAt != null)
-                    .Select(u => new ValueTuple<Guid?, long>((Guid?)u.Id, u.TelegramUserId))
-                    .ToListAsync(ct),
+                await ResolveEligibleUsersAsync(db, notification, ct),
 
             _ => []
         };
+    }
+
+    /// <summary>
+    /// EligibleUsers notifications are queued with the ADMIN bot id (event owner),
+    /// but the users live under its CLIENT bots — so resolve across linked client
+    /// bots. Falls back to a direct match when the notification bot has no clients
+    /// (i.e. it is itself a client bot).
+    /// </summary>
+    private static async Task<List<(Guid? BotUserId, long TelegramUserId, Guid SendViaBotId)>> ResolveEligibleUsersAsync(
+        IAppDbContext db, Notification notification, CancellationToken ct)
+    {
+        var clientBotIds = await db.BotInstances
+            .Where(b => b.AdminBotInstanceId == notification.BotInstanceId && b.DeletedAt == null)
+            .Select(b => b.Id)
+            .ToListAsync(ct);
+
+        if (clientBotIds.Count > 0)
+        {
+            return await db.BotUsers
+                .Where(u => clientBotIds.Contains(u.BotInstanceId) &&
+                            !u.IsAdminBlocked && !u.IsTelegramBlocked &&
+                            u.LastStartedAt != null)
+                .Select(u => new ValueTuple<Guid?, long, Guid>((Guid?)u.Id, u.TelegramUserId, u.BotInstanceId))
+                .ToListAsync(ct);
+        }
+
+        return await db.BotUsers.Where(u => u.BotInstanceId == notification.BotInstanceId &&
+                                            !u.IsAdminBlocked && !u.IsTelegramBlocked &&
+                                            u.LastStartedAt != null)
+            .Select(u => new ValueTuple<Guid?, long, Guid>((Guid?)u.Id, u.TelegramUserId, u.BotInstanceId))
+            .ToListAsync(ct);
     }
 }
 
@@ -374,10 +419,28 @@ public sealed class BroadcastDeliveryWorker(IServiceScopeFactory scopes, ILogger
                 var payload = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(broadcast.SourcePayloadJson);
                 var text = payload is not null && payload.TryGetValue("text", out var t) ? t : string.Empty;
 
-                foreach (var recipient in broadcast.Recipients.Where(r => r.Status == BroadcastRecipientStatus.Pending).Take(25))
+                var pending = broadcast.Recipients.Where(r => r.Status == BroadcastRecipientStatus.Pending).Take(25).ToList();
+
+                // Recipients were snapshotted from CLIENT bots but the broadcast row
+                // carries the ADMIN bot id. Each user only chats with their client bot,
+                // so resolve the sending bot per recipient (no schema change: look up
+                // the user's current tenant; fall back to the broadcast's bot).
+                var pendingUserIds = pending.Where(r => r.BotUserId.HasValue).Select(r => r.BotUserId!.Value).ToList();
+                var tenantByUserId = pendingUserIds.Count > 0
+                    ? await db.BotUsers.Where(u => pendingUserIds.Contains(u.Id))
+                        .Select(u => new { u.Id, u.BotInstanceId })
+                        .ToDictionaryAsync(u => u.Id, u => u.BotInstanceId, ct)
+                    : new Dictionary<Guid, Guid>();
+
+                foreach (var recipient in pending)
                 {
                     recipient.Attempts++;
-                    var sent = await sender.SendTextAsync(broadcast.BotInstanceId, recipient.TelegramUserId, text, ct);
+                    var senderBotId = recipient.BotUserId.HasValue &&
+                                      tenantByUserId.TryGetValue(recipient.BotUserId.Value, out var tenantId) &&
+                                      tenantId != Guid.Empty
+                        ? tenantId
+                        : broadcast.BotInstanceId;
+                    var sent = await sender.SendTextAsync(senderBotId, recipient.TelegramUserId, text, ct);
 
                     recipient.Status = sent ? BroadcastRecipientStatus.Sent : BroadcastRecipientStatus.Failed;
                     recipient.LastError = sent ? null : "Blocked or unreachable";

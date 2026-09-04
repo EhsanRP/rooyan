@@ -1,0 +1,1208 @@
+{
+  "backend/RooyanEventHandler.slnx": {
+    "mtime": 1787518593.5663862,
+    "seen": 1788096334.5140648,
+    "ast_hash": "645242ce42dfbd72b74b288c318644a4",
+    "semantic_hash": "645242ce42dfbd72b74b288c318644a4"
+  },
+  "backend/src/RooyanEventHandler.Api/Controllers/BotControllers.cs": {
+    "mtime": 1787935300.090099,
+    "seen": 1788096334.5140705,
+    "ast_hash": "3820cc2f957c37a67143e592d1dd1660",
+    "semantic_hash": "3820cc2f957c37a67143e592d1dd1660"
+  },
+  "backend/src/RooyanEventHandler.Api/Controllers/EventControllers.cs": {
+    "mtime": 1788092708.3642707,
+    "seen": 1788096334.5140727,
+    "ast_hash": "d7e9ee1784bc48610a41f89fb4da8527",
+    "semantic_hash": "d7e9ee1784bc48610a41f89fb4da8527"
+  },
+  "backend/src/RooyanEventHandler.Api/Controllers/PlatformControllers.cs": {
+    "mtime": 1787806008.6784043,
+    "seen": 1788096334.5140738,
+    "ast_hash": "06770aece52d8d41b412ab72314c7eea",
+    "semantic_hash": "06770aece52d8d41b412ab72314c7eea"
+  },
+  "backend/src/RooyanEventHandler.Api/Controllers/SettingsControllers.cs": {
+    "mtime": 1787600760.3778002,
+    "seen": 1788096334.514075,
+    "ast_hash": "1f2572df53f96d925e15e1044261b226",
+    "semantic_hash": "1f2572df53f96d925e15e1044261b226"
+  },
+  "backend/src/RooyanEventHandler.Api/Controllers/UsersController.cs": {
+    "mtime": 1787653959.7214117,
+    "seen": 1788096334.5140765,
+    "ast_hash": "ac1d337960037e15f0541dd4d38d11b5",
+    "semantic_hash": "ac1d337960037e15f0541dd4d38d11b5"
+  },
+  "backend/src/RooyanEventHandler.Api/Middleware/ErrorEnvelopeMiddleware.cs": {
+    "mtime": 1787520963.563358,
+    "seen": 1788096334.5140777,
+    "ast_hash": "2412de52a9549b5fed9972577da9d7d1",
+    "semantic_hash": "2412de52a9549b5fed9972577da9d7d1"
+  },
+  "backend/src/RooyanEventHandler.Api/Program.cs": {
+    "mtime": 1787579292.424752,
+    "seen": 1788096334.5140786,
+    "ast_hash": "3e38cfecf84769abcce11d8d5453bcec",
+    "semantic_hash": "3e38cfecf84769abcce11d8d5453bcec"
+  },
+  "backend/src/RooyanEventHandler.Api/Properties/launchSettings.json": {
+    "mtime": 1787527682.9232373,
+    "seen": 1788096334.5140798,
+    "ast_hash": "9026386c7ed4c0aa72639f049c0fbf4c",
+    "semantic_hash": "9026386c7ed4c0aa72639f049c0fbf4c"
+  },
+  "backend/src/RooyanEventHandler.Api/RooyanEventHandler.Api.csproj": {
+    "mtime": 1787526702.093,
+    "seen": 1788096334.5140808,
+    "ast_hash": "4b84be2e84ddca0ec05b7d63a59dab7a",
+    "semantic_hash": "4b84be2e84ddca0ec05b7d63a59dab7a"
+  },
+  "backend/src/RooyanEventHandler.Api/Security/Security.cs": {
+    "mtime": 1787661870.2872655,
+    "seen": 1788096334.5140817,
+    "ast_hash": "acda16fc77c607f87e97200d44740825",
+    "semantic_hash": "acda16fc77c607f87e97200d44740825"
+  },
+  "backend/src/RooyanEventHandler.Api/Swagger/SecurityRequirementsOperationFilter.cs": {
+    "mtime": 1787577572.8623724,
+    "seen": 1788096334.5140834,
+    "ast_hash": "414ebb8a14ec3f4142142677d536efa3",
+    "semantic_hash": "414ebb8a14ec3f4142142677d536efa3"
+  },
+  "backend/src/RooyanEventHandler.Api/appsettings.json": {
+    "mtime": 1787690026.658,
+    "seen": 1788096334.5140843,
+    "ast_hash": "ec9f212d3bab253b2d220ac381eea913",
+    "semantic_hash": "ec9f212d3bab253b2d220ac381eea913"
+  },
+  "backend/src/RooyanEventHandler.Application/Abstractions/IAppDbContext.cs": {
+    "mtime": 1787519819.7418313,
+    "seen": 1788096334.5140853,
+    "ast_hash": "1529a32db4184831fd5db3d834173281",
+    "semantic_hash": "1529a32db4184831fd5db3d834173281"
+  },
+  "backend/src/RooyanEventHandler.Application/Abstractions/ICurrentContext.cs": {
+    "mtime": 1787519502.395945,
+    "seen": 1788096334.5140865,
+    "ast_hash": "db58608bbd54179ee86063bb7fb2328f",
+    "semantic_hash": "db58608bbd54179ee86063bb7fb2328f"
+  },
+  "backend/src/RooyanEventHandler.Application/Abstractions/IDateTime.cs": {
+    "mtime": 1787519507.1110146,
+    "seen": 1788096334.5140877,
+    "ast_hash": "bce0086d25f8cee9bb752c953205920e",
+    "semantic_hash": "bce0086d25f8cee9bb752c953205920e"
+  },
+  "backend/src/RooyanEventHandler.Application/Abstractions/IFeatureLimitService.cs": {
+    "mtime": 1787519523.024083,
+    "seen": 1788096334.5140886,
+    "ast_hash": "ea261135a2e63afd08d74d2b5c368074",
+    "semantic_hash": "ea261135a2e63afd08d74d2b5c368074"
+  },
+  "backend/src/RooyanEventHandler.Application/Abstractions/INotificationTemplateRenderer.cs": {
+    "mtime": 1787519538.3250227,
+    "seen": 1788096334.5140898,
+    "ast_hash": "d71954beecf22841b8d223dd93e5f0b1",
+    "semantic_hash": "d71954beecf22841b8d223dd93e5f0b1"
+  },
+  "backend/src/RooyanEventHandler.Application/Abstractions/ISecurity.cs": {
+    "mtime": 1787519531.8692946,
+    "seen": 1788096334.514091,
+    "ast_hash": "d9525578b17eee6cc4f9f9290df902ba",
+    "semantic_hash": "d9525578b17eee6cc4f9f9290df902ba"
+  },
+  "backend/src/RooyanEventHandler.Application/Behaviors/LoggingBehavior.cs": {
+    "mtime": 1787519582.3677077,
+    "seen": 1788096334.5140917,
+    "ast_hash": "d88587ddeb0f712b24628d49dff495e8",
+    "semantic_hash": "d88587ddeb0f712b24628d49dff495e8"
+  },
+  "backend/src/RooyanEventHandler.Application/Behaviors/TransactionBehavior.cs": {
+    "mtime": 1787578249.6229537,
+    "seen": 1788096334.5140932,
+    "ast_hash": "9d293c241cc409df9feec8c2759e5254",
+    "semantic_hash": "9d293c241cc409df9feec8c2759e5254"
+  },
+  "backend/src/RooyanEventHandler.Application/Behaviors/ValidationBehavior.cs": {
+    "mtime": 1787519574.4557793,
+    "seen": 1788096334.514094,
+    "ast_hash": "8551a831fc892808cc200da619aa2a59",
+    "semantic_hash": "8551a831fc892808cc200da619aa2a59"
+  },
+  "backend/src/RooyanEventHandler.Application/Common/AdminGuard.cs": {
+    "mtime": 1787519673.8790336,
+    "seen": 1788096334.5140955,
+    "ast_hash": "c1a029b49b992a8f1672d95dbf95eda0",
+    "semantic_hash": "c1a029b49b992a8f1672d95dbf95eda0"
+  },
+  "backend/src/RooyanEventHandler.Application/Common/AppException.cs": {
+    "mtime": 1787519545.8491359,
+    "seen": 1788096334.5140967,
+    "ast_hash": "0a85bcf94a50fc27965a9b9073662fbf",
+    "semantic_hash": "0a85bcf94a50fc27965a9b9073662fbf"
+  },
+  "backend/src/RooyanEventHandler.Application/Common/AuditWriter.cs": {
+    "mtime": 1787519561.3032012,
+    "seen": 1788096334.5140977,
+    "ast_hash": "fb9fe56b144a4da2adf08dcf735af107",
+    "semantic_hash": "fb9fe56b144a4da2adf08dcf735af107"
+  },
+  "backend/src/RooyanEventHandler.Application/Common/DeepLink.cs": {
+    "mtime": 1787519676.5161338,
+    "seen": 1788096334.5140986,
+    "ast_hash": "c8dacffb89669d35d82da59c77970fef",
+    "semantic_hash": "c8dacffb89669d35d82da59c77970fef"
+  },
+  "backend/src/RooyanEventHandler.Application/Common/FeatureKeys.cs": {
+    "mtime": 1787576173.8868809,
+    "seen": 1788096334.5141,
+    "ast_hash": "b979758e19fe72b57190640122a6964b",
+    "semantic_hash": "b979758e19fe72b57190640122a6964b"
+  },
+  "backend/src/RooyanEventHandler.Application/Common/Markers.cs": {
+    "mtime": 1787520184.3881955,
+    "seen": 1788096334.514101,
+    "ast_hash": "b2de1d2f0da323377cd99ca9c937ccae",
+    "semantic_hash": "b2de1d2f0da323377cd99ca9c937ccae"
+  },
+  "backend/src/RooyanEventHandler.Application/DependencyInjection.cs": {
+    "mtime": 1787519631.560718,
+    "seen": 1788096334.5141022,
+    "ast_hash": "d294cd15db38b1c1b3f25cdc65bc9225",
+    "semantic_hash": "d294cd15db38b1c1b3f25cdc65bc9225"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Admin/AdminQueries.cs": {
+    "mtime": 1787811767.0720813,
+    "seen": 1788096334.5141034,
+    "ast_hash": "3bae9a697d1257c22d6c4e0b492f72a3",
+    "semantic_hash": "3bae9a697d1257c22d6c4e0b492f72a3"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Auth/Login.cs": {
+    "mtime": 1787520473.4074712,
+    "seen": 1788096334.5141046,
+    "ast_hash": "2057a2336227ccef13b3e1b7a7319b8d",
+    "semantic_hash": "2057a2336227ccef13b3e1b7a7319b8d"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Broadcasts/Broadcasts.cs": {
+    "mtime": 1787813462.855659,
+    "seen": 1788096334.5141056,
+    "ast_hash": "068f1121613c0bb310bfa4c6bf833b55",
+    "semantic_hash": "068f1121613c0bb310bfa4c6bf833b55"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Discounts/CreatePersonalDiscount.cs": {
+    "mtime": 1787813436.199182,
+    "seen": 1788096334.5141065,
+    "ast_hash": "fa74b620a0ee17a762a05e6a55bceecf",
+    "semantic_hash": "fa74b620a0ee17a762a05e6a55bceecf"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Discounts/Discounts.cs": {
+    "mtime": 1787807105.4274862,
+    "seen": 1788096334.5141077,
+    "ast_hash": "6d3ea84d96cc95e6d3462f4eabe5888e",
+    "semantic_hash": "6d3ea84d96cc95e6d3462f4eabe5888e"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Events/CreateEvent.cs": {
+    "mtime": 1788090830.4073725,
+    "seen": 1788096334.514109,
+    "ast_hash": "12f03634abda4aa74b92fcdc0d1fd1e8",
+    "semantic_hash": "12f03634abda4aa74b92fcdc0d1fd1e8"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Events/EventLifecycle.cs": {
+    "mtime": 1787519710.318876,
+    "seen": 1788096334.5141098,
+    "ast_hash": "d20d0a99202d4647663a012ffee7fc85",
+    "semantic_hash": "d20d0a99202d4647663a012ffee7fc85"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Events/EventQueries.cs": {
+    "mtime": 1788091135.8543015,
+    "seen": 1788096334.514111,
+    "ast_hash": "28c1db431342646ccdea2234e4e45f7a",
+    "semantic_hash": "28c1db431342646ccdea2234e4e45f7a"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Events/MyEvents.cs": {
+    "mtime": 1787681705.3236706,
+    "seen": 1788096334.514112,
+    "ast_hash": "047b52c8f9664b0609391ed1de583e3f",
+    "semantic_hash": "047b52c8f9664b0609391ed1de583e3f"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Events/UpdateEvent.cs": {
+    "mtime": 1788091453.021847,
+    "seen": 1788096334.514113,
+    "ast_hash": "3df46956be10ce41c94fd4334235b764",
+    "semantic_hash": "3df46956be10ce41c94fd4334235b764"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Invoices/CancelInvoice.cs": {
+    "mtime": 1787519945.7009563,
+    "seen": 1788096334.5141144,
+    "ast_hash": "4f2d2357cfc02b57146e8ad7acb412d2",
+    "semantic_hash": "4f2d2357cfc02b57146e8ad7acb412d2"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Participants/BlockHandlers.cs": {
+    "mtime": 1787812249.9633222,
+    "seen": 1788096334.514115,
+    "ast_hash": "7e8226cadcba58657d01fddab8cdc2e9",
+    "semantic_hash": "7e8226cadcba58657d01fddab8cdc2e9"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Participants/RemoveParticipant.cs": {
+    "mtime": 1787812385.6965978,
+    "seen": 1788096334.5141163,
+    "ast_hash": "bf1749cd7c3cbbffcaaf688f54135b31",
+    "semantic_hash": "bf1749cd7c3cbbffcaaf688f54135b31"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Participants/SearchParticipants.cs": {
+    "mtime": 1787812373.1652825,
+    "seen": 1788096334.5141175,
+    "ast_hash": "52e689fd09444f5f6da1de7ba274c275",
+    "semantic_hash": "52e689fd09444f5f6da1de7ba274c275"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Payments/ListPaymentReceipts.cs": {
+    "mtime": 1787935232.7112093,
+    "seen": 1788096334.514119,
+    "ast_hash": "ac9e7f00371c3ebce37f2e5a3cee7e01",
+    "semantic_hash": "ac9e7f00371c3ebce37f2e5a3cee7e01"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Payments/PaymentHistory.cs": {
+    "mtime": 1787934155.8658557,
+    "seen": 1788096334.5141199,
+    "ast_hash": "8956ecafcb6d52611bd2f282f1720a47",
+    "semantic_hash": "8956ecafcb6d52611bd2f282f1720a47"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Payments/PaymentReview.cs": {
+    "mtime": 1787812068.646856,
+    "seen": 1788096334.514121,
+    "ast_hash": "b37c23a53cdae918737ea5e5b97c9e7a",
+    "semantic_hash": "b37c23a53cdae918737ea5e5b97c9e7a"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Payments/SubmitReceipt.cs": {
+    "mtime": 1787935138.3041158,
+    "seen": 1788096334.514122,
+    "ast_hash": "0f3c3c70285e87f0ed4e2ac67645445c",
+    "semantic_hash": "0f3c3c70285e87f0ed4e2ac67645445c"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Platform/Bots.cs": {
+    "mtime": 1787806075.606536,
+    "seen": 1788096334.5141232,
+    "ast_hash": "885afda4154dc647ad1ab63668a3d076",
+    "semantic_hash": "885afda4154dc647ad1ab63668a3d076"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Platform/Plans.cs": {
+    "mtime": 1787520442.9504375,
+    "seen": 1788096334.5141244,
+    "ast_hash": "8da208392e0e5b642a60e20392613994",
+    "semantic_hash": "8da208392e0e5b642a60e20392613994"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Platform/Queries.cs": {
+    "mtime": 1787528458.0725262,
+    "seen": 1788096334.5141253,
+    "ast_hash": "9e7cfc12432c27e5968ecfd23020bb48",
+    "semantic_hash": "9e7cfc12432c27e5968ecfd23020bb48"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Public/PublicInfo.cs": {
+    "mtime": 1787580652.6195462,
+    "seen": 1788096334.5141263,
+    "ast_hash": "a94d75c7212dd3ef3eb0211bbef4c48d",
+    "semantic_hash": "a94d75c7212dd3ef3eb0211bbef4c48d"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Registrations/ApplyDiscount.cs": {
+    "mtime": 1787810809.1280773,
+    "seen": 1788096334.5141277,
+    "ast_hash": "f5a5f4c21235eb10a9c37af68f806ac2",
+    "semantic_hash": "f5a5f4c21235eb10a9c37af68f806ac2"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Registrations/ConfirmRegistration.cs": {
+    "mtime": 1787521830.7826502,
+    "seen": 1788096334.5141287,
+    "ast_hash": "0bf6130a8e784e6dd6ef23e23c97192d",
+    "semantic_hash": "0bf6130a8e784e6dd6ef23e23c97192d"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Registrations/RequestRegistrationEdit.cs": {
+    "mtime": 1787520072.0461895,
+    "seen": 1788096334.5141296,
+    "ast_hash": "d19abd69ce58bf75f481af562e3b7a72",
+    "semantic_hash": "d19abd69ce58bf75f481af562e3b7a72"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Registrations/ReviewEditRequest.cs": {
+    "mtime": 1787812392.2158265,
+    "seen": 1788096334.5141306,
+    "ast_hash": "8253566cdb32161d6d37ce8e67ed64a4",
+    "semantic_hash": "8253566cdb32161d6d37ce8e67ed64a4"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Registrations/StartRegistration.cs": {
+    "mtime": 1787808527.1455548,
+    "seen": 1788096334.5141318,
+    "ast_hash": "9f5bbc01459838e4ab49ee618780067c",
+    "semantic_hash": "9f5bbc01459838e4ab49ee618780067c"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Settings/BotSettings.cs": {
+    "mtime": 1787520539.817384,
+    "seen": 1788096334.514133,
+    "ast_hash": "d26dea8199119e63b2c95e352459fcd2",
+    "semantic_hash": "d26dea8199119e63b2c95e352459fcd2"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Settings/SettingsCrud.cs": {
+    "mtime": 1787599341.0026033,
+    "seen": 1788096334.514134,
+    "ast_hash": "f9332ad28fd4487c584eb6bf122192ac",
+    "semantic_hash": "f9332ad28fd4487c584eb6bf122192ac"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Settings/TenantAdmins.cs": {
+    "mtime": 1787602017.7867968,
+    "seen": 1788096334.5141351,
+    "ast_hash": "4020747e3ba1c5a56206d48e8d8462ec",
+    "semantic_hash": "4020747e3ba1c5a56206d48e8d8462ec"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Statistics/GetStatistics.cs": {
+    "mtime": 1787813800.767041,
+    "seen": 1788096334.514136,
+    "ast_hash": "781b67e3bc4d6d3729f40372708bd7fd",
+    "semantic_hash": "781b67e3bc4d6d3729f40372708bd7fd"
+  },
+  "backend/src/RooyanEventHandler.Application/Features/Users/UserStart.cs": {
+    "mtime": 1787654535.1905103,
+    "seen": 1788096334.5141373,
+    "ast_hash": "7003fedfee3ac9a3fd7d11a3965b4cce",
+    "semantic_hash": "7003fedfee3ac9a3fd7d11a3965b4cce"
+  },
+  "backend/src/RooyanEventHandler.Application/Mapping/MappingConfig.cs": {
+    "mtime": 1787519620.8884547,
+    "seen": 1788096334.5141385,
+    "ast_hash": "ae1ae4f4741d3b3dd98daa834be03f70",
+    "semantic_hash": "ae1ae4f4741d3b3dd98daa834be03f70"
+  },
+  "backend/src/RooyanEventHandler.Application/RooyanEventHandler.Application.csproj": {
+    "mtime": 1787526702.066,
+    "seen": 1788096334.5141394,
+    "ast_hash": "aedc7ea3f628328901d0f71a888a1b09",
+    "semantic_hash": "aedc7ea3f628328901d0f71a888a1b09"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Admin.cs": {
+    "mtime": 1787807073.3270688,
+    "seen": 1788096334.5141404,
+    "ast_hash": "c5a4e24f59162ebb6673b73c7125e40f",
+    "semantic_hash": "c5a4e24f59162ebb6673b73c7125e40f"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Common.cs": {
+    "mtime": 1787519434.7925727,
+    "seen": 1788096334.5141413,
+    "ast_hash": "38e84f1d05975e08edf246fed736a541",
+    "semantic_hash": "38e84f1d05975e08edf246fed736a541"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Events.cs": {
+    "mtime": 1788090978.1262968,
+    "seen": 1788096334.5141428,
+    "ast_hash": "1ade15490b59113991b11bcbb7297a02",
+    "semantic_hash": "1ade15490b59113991b11bcbb7297a02"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Payments.cs": {
+    "mtime": 1787519418.2756789,
+    "seen": 1788096334.5141437,
+    "ast_hash": "073c1b653e03dd8eb066978a76f36089",
+    "semantic_hash": "073c1b653e03dd8eb066978a76f36089"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Platform.cs": {
+    "mtime": 1787519428.0218775,
+    "seen": 1788096334.5141447,
+    "ast_hash": "157afdb8cf1dd6a5af9068d96af3c8b1",
+    "semantic_hash": "157afdb8cf1dd6a5af9068d96af3c8b1"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Public.cs": {
+    "mtime": 1787581157.8239255,
+    "seen": 1788096334.514146,
+    "ast_hash": "3b68bd6ad37151ade0b84234d259c9ec",
+    "semantic_hash": "3b68bd6ad37151ade0b84234d259c9ec"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Registrations.cs": {
+    "mtime": 1787521761.817643,
+    "seen": 1788096334.514147,
+    "ast_hash": "55979a7b99ff2dc4a4b859805e50c82b",
+    "semantic_hash": "55979a7b99ff2dc4a4b859805e50c82b"
+  },
+  "backend/src/RooyanEventHandler.Contracts/RooyanEventHandler.Contracts.csproj": {
+    "mtime": 1787519401.6884267,
+    "seen": 1788096334.514148,
+    "ast_hash": "6d524d61f79d3290994fa26583a1c158",
+    "semantic_hash": "6d524d61f79d3290994fa26583a1c158"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Settings.cs": {
+    "mtime": 1787519440.2486691,
+    "seen": 1788096334.5141492,
+    "ast_hash": "eeebc6126683dbc5fefbb6243618ace6",
+    "semantic_hash": "eeebc6126683dbc5fefbb6243618ace6"
+  },
+  "backend/src/RooyanEventHandler.Contracts/Statistics.cs": {
+    "mtime": 1787519443.0339725,
+    "seen": 1788096334.5141501,
+    "ast_hash": "1c24538b7cd53c8dfeaf8056982b5b13",
+    "semantic_hash": "1c24538b7cd53c8dfeaf8056982b5b13"
+  },
+  "backend/src/RooyanEventHandler.Domain/Common/BaseEntity.cs": {
+    "mtime": 1787518866.7688315,
+    "seen": 1788096334.5141513,
+    "ast_hash": "aa8c443398bd0fe0b834504bd31db95d",
+    "semantic_hash": "aa8c443398bd0fe0b834504bd31db95d"
+  },
+  "backend/src/RooyanEventHandler.Domain/Common/ITenantScoped.cs": {
+    "mtime": 1787518869.1912498,
+    "seen": 1788096334.5141523,
+    "ast_hash": "4a1a20e0c722f3b57766294ed3379b27",
+    "semantic_hash": "4a1a20e0c722f3b57766294ed3379b27"
+  },
+  "backend/src/RooyanEventHandler.Domain/DomainEvents/EventEvents.cs": {
+    "mtime": 1787519308.582333,
+    "seen": 1788096334.5141535,
+    "ast_hash": "64d13d290ca04e4d1bebb28a804b73c2",
+    "semantic_hash": "64d13d290ca04e4d1bebb28a804b73c2"
+  },
+  "backend/src/RooyanEventHandler.Domain/DomainEvents/IDomainEvent.cs": {
+    "mtime": 1787519341.453359,
+    "seen": 1788096334.5141544,
+    "ast_hash": "c22f29cbe66e08976d0e84d5e47400c0",
+    "semantic_hash": "c22f29cbe66e08976d0e84d5e47400c0"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/AuditLog.cs": {
+    "mtime": 1787519358.2024598,
+    "seen": 1788096334.5141556,
+    "ast_hash": "5669ccd7d559c183776338c21eec8aad",
+    "semantic_hash": "5669ccd7d559c183776338c21eec8aad"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BlockedUser.cs": {
+    "mtime": 1787519055.0271077,
+    "seen": 1788096334.5141568,
+    "ast_hash": "51c899c3b3db8b60a31b84ce6027b9dd",
+    "semantic_hash": "51c899c3b3db8b60a31b84ce6027b9dd"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BotAdmin.cs": {
+    "mtime": 1787519029.3219967,
+    "seen": 1788096334.5141578,
+    "ast_hash": "7c15489afc97726fa120467830936574",
+    "semantic_hash": "7c15489afc97726fa120467830936574"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BotCredential.cs": {
+    "mtime": 1787518976.3098242,
+    "seen": 1788096334.5141592,
+    "ast_hash": "f2c7439f5c10b42d92ddcd9cb9dda9e0",
+    "semantic_hash": "f2c7439f5c10b42d92ddcd9cb9dda9e0"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BotInstance.cs": {
+    "mtime": 1787804989.984751,
+    "seen": 1788096334.5141602,
+    "ast_hash": "0a3ba8c44ad96287a4a8c8625e19757c",
+    "semantic_hash": "0a3ba8c44ad96287a4a8c8625e19757c"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BotSetting.cs": {
+    "mtime": 1787519223.8483703,
+    "seen": 1788096334.514161,
+    "ast_hash": "61a4f3d01ee65da1419a939fa7e574ea",
+    "semantic_hash": "61a4f3d01ee65da1419a939fa7e574ea"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BotUser.cs": {
+    "mtime": 1787519063.9825118,
+    "seen": 1788096334.514162,
+    "ast_hash": "1fec8c899aa7b24022adced176785558",
+    "semantic_hash": "1fec8c899aa7b24022adced176785558"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Broadcast.cs": {
+    "mtime": 1787519204.009336,
+    "seen": 1788096334.5141633,
+    "ast_hash": "73cf9cd928b1a2aef961cd4d6c05e33c",
+    "semantic_hash": "73cf9cd928b1a2aef961cd4d6c05e33c"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/BroadcastRecipient.cs": {
+    "mtime": 1787519208.8942938,
+    "seen": 1788096334.5141642,
+    "ast_hash": "314f61b2f499ab7a773f9cfe6b662da9",
+    "semantic_hash": "314f61b2f499ab7a773f9cfe6b662da9"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Channel.cs": {
+    "mtime": 1787519049.6179836,
+    "seen": 1788096334.5141664,
+    "ast_hash": "7f0f72faf28f1babe93fd2bd771978b1",
+    "semantic_hash": "7f0f72faf28f1babe93fd2bd771978b1"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/ContactMethod.cs": {
+    "mtime": 1787519047.2624893,
+    "seen": 1788096334.5141673,
+    "ast_hash": "5f00cd2e7ca0ac40aabeb8ee081f5602",
+    "semantic_hash": "5f00cd2e7ca0ac40aabeb8ee081f5602"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Customer.cs": {
+    "mtime": 1787518967.0027835,
+    "seen": 1788096334.5141683,
+    "ast_hash": "c290393946e93e77bb6930a19d258db7",
+    "semantic_hash": "c290393946e93e77bb6930a19d258db7"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Discount.cs": {
+    "mtime": 1787519278.201032,
+    "seen": 1788096334.5141697,
+    "ast_hash": "94e906bfb2eb7019c534a68dd112d3f4",
+    "semantic_hash": "94e906bfb2eb7019c534a68dd112d3f4"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/DiscountRedemption.cs": {
+    "mtime": 1787519354.4049397,
+    "seen": 1788096334.514171,
+    "ast_hash": "300f861b7ce2fbe3a0f8aea041b0a655",
+    "semantic_hash": "300f861b7ce2fbe3a0f8aea041b0a655"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Event.cs": {
+    "mtime": 1788090712.2952993,
+    "seen": 1788096334.5141718,
+    "ast_hash": "0b8ec3c3e7cd51f8c7413c2072b1e06e",
+    "semantic_hash": "0b8ec3c3e7cd51f8c7413c2072b1e06e"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/EventGuide.cs": {
+    "mtime": 1787519079.5369375,
+    "seen": 1788096334.514173,
+    "ast_hash": "4a547248c60e8ac53ae8aeef84f92852",
+    "semantic_hash": "4a547248c60e8ac53ae8aeef84f92852"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Invoice.cs": {
+    "mtime": 1787519134.3967254,
+    "seen": 1788096334.5141742,
+    "ast_hash": "197888d1f14664e6fbec4747ad2da971",
+    "semantic_hash": "197888d1f14664e6fbec4747ad2da971"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Notification.cs": {
+    "mtime": 1787519217.9224894,
+    "seen": 1788096334.5141752,
+    "ast_hash": "f084d6007b52419faabd44a629c276e4",
+    "semantic_hash": "f084d6007b52419faabd44a629c276e4"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Payment.cs": {
+    "mtime": 1787519146.4655542,
+    "seen": 1788096334.5141826,
+    "ast_hash": "5b63b8d7e89553b26b880a9770bdd198",
+    "semantic_hash": "5b63b8d7e89553b26b880a9770bdd198"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/PaymentMethod.cs": {
+    "mtime": 1787519169.766475,
+    "seen": 1788096334.5141842,
+    "ast_hash": "cd56592ca901a61c344bc6cce164288b",
+    "semantic_hash": "cd56592ca901a61c344bc6cce164288b"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/PaymentReceiptFile.cs": {
+    "mtime": 1787935097.5022676,
+    "seen": 1788096334.5141852,
+    "ast_hash": "d507d82a63ab43c5aa2fb3e433faa3dc",
+    "semantic_hash": "d507d82a63ab43c5aa2fb3e433faa3dc"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/PaymentReceiptSubmission.cs": {
+    "mtime": 1787519165.956649,
+    "seen": 1788096334.5141861,
+    "ast_hash": "d539b660de9ee52ff6480905a6c78a35",
+    "semantic_hash": "d539b660de9ee52ff6480905a6c78a35"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Person.cs": {
+    "mtime": 1787519034.5385683,
+    "seen": 1788096334.5141873,
+    "ast_hash": "7b58a3d10a27f8e0288510e76e5dd0b7",
+    "semantic_hash": "7b58a3d10a27f8e0288510e76e5dd0b7"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Plan.cs": {
+    "mtime": 1787519010.086377,
+    "seen": 1788096334.5141885,
+    "ast_hash": "2d44ce491f262eb5f3110731b7351dbe",
+    "semantic_hash": "2d44ce491f262eb5f3110731b7351dbe"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/PlanFeature.cs": {
+    "mtime": 1787518995.84541,
+    "seen": 1788096334.5141895,
+    "ast_hash": "87c5dc11ba5cd6ace0d9c1950ed9b676",
+    "semantic_hash": "87c5dc11ba5cd6ace0d9c1950ed9b676"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/PlatformAdminUser.cs": {
+    "mtime": 1787519783.299072,
+    "seen": 1788096334.5141907,
+    "ast_hash": "ba4246ca0d536bf61cb0856a8fe26c27",
+    "semantic_hash": "ba4246ca0d536bf61cb0856a8fe26c27"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/PlatformOwner.cs": {
+    "mtime": 1787518963.85043,
+    "seen": 1788096334.5141916,
+    "ast_hash": "340dde632c0b3b092ea1ef55bfb6b409",
+    "semantic_hash": "340dde632c0b3b092ea1ef55bfb6b409"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/RefreshToken.cs": {
+    "mtime": 1787519238.0800471,
+    "seen": 1788096334.5141926,
+    "ast_hash": "989cfa09296c0e00f78acb8e1cb995c2",
+    "semantic_hash": "989cfa09296c0e00f78acb8e1cb995c2"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/RefundRecord.cs": {
+    "mtime": 1787519176.6731737,
+    "seen": 1788096334.514194,
+    "ast_hash": "be47e9112750cf80747e9ab5ffdc9f0e",
+    "semantic_hash": "be47e9112750cf80747e9ab5ffdc9f0e"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Registration.cs": {
+    "mtime": 1787519103.342687,
+    "seen": 1788096334.514195,
+    "ast_hash": "fe44987ba924bc0548e23a43ec7c1f4b",
+    "semantic_hash": "fe44987ba924bc0548e23a43ec7c1f4b"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/RegistrationEditRequest.cs": {
+    "mtime": 1787519194.4978406,
+    "seen": 1788096334.514196,
+    "ast_hash": "2e7f25e8e6ae5d4e5cb57499f04413a8",
+    "semantic_hash": "2e7f25e8e6ae5d4e5cb57499f04413a8"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/RegistrationParticipant.cs": {
+    "mtime": 1787519121.278842,
+    "seen": 1788096334.514197,
+    "ast_hash": "a77d769b4f2c2c615e52760397fb05af",
+    "semantic_hash": "a77d769b4f2c2c615e52760397fb05af"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Reservation.cs": {
+    "mtime": 1787519180.2357888,
+    "seen": 1788096334.514198,
+    "ast_hash": "e3a0354e628439d5594b9185f58a0bf1",
+    "semantic_hash": "e3a0354e628439d5594b9185f58a0bf1"
+  },
+  "backend/src/RooyanEventHandler.Domain/Entities/Subscription.cs": {
+    "mtime": 1787519001.2005384,
+    "seen": 1788096334.5141993,
+    "ast_hash": "75df0a60da07b3bfa5f61297f227b7ab",
+    "semantic_hash": "75df0a60da07b3bfa5f61297f227b7ab"
+  },
+  "backend/src/RooyanEventHandler.Domain/Enums/DiscountContactEnums.cs": {
+    "mtime": 1787518923.441841,
+    "seen": 1788096334.5142035,
+    "ast_hash": "4b2ccd1c755eb664880896d8b220ecd6",
+    "semantic_hash": "4b2ccd1c755eb664880896d8b220ecd6"
+  },
+  "backend/src/RooyanEventHandler.Domain/Enums/EventEnums.cs": {
+    "mtime": 1787518903.8741927,
+    "seen": 1788096334.514205,
+    "ast_hash": "2d57bd95fecbfc121bf0b52797453f3e",
+    "semantic_hash": "2d57bd95fecbfc121bf0b52797453f3e"
+  },
+  "backend/src/RooyanEventHandler.Domain/Enums/MessagingEnums.cs": {
+    "mtime": 1787518937.5085485,
+    "seen": 1788096334.514206,
+    "ast_hash": "3c256d48bdc2523a0797aac2afe4b776",
+    "semantic_hash": "3c256d48bdc2523a0797aac2afe4b776"
+  },
+  "backend/src/RooyanEventHandler.Domain/Enums/PlatformEnums.cs": {
+    "mtime": 1787518955.576107,
+    "seen": 1788096334.514207,
+    "ast_hash": "c061dc7503214565948f9431a7b74d4f",
+    "semantic_hash": "c061dc7503214565948f9431a7b74d4f"
+  },
+  "backend/src/RooyanEventHandler.Domain/Enums/RegistrationPaymentEnums.cs": {
+    "mtime": 1787518916.1450157,
+    "seen": 1788096334.5142083,
+    "ast_hash": "24ed825ef26e70983b248340b18e9c31",
+    "semantic_hash": "24ed825ef26e70983b248340b18e9c31"
+  },
+  "backend/src/RooyanEventHandler.Domain/RooyanEventHandler.Domain.csproj": {
+    "mtime": 1787518539.3240862,
+    "seen": 1788096334.5142093,
+    "ast_hash": "46b0780bd56312ea2d1bab391f179e89",
+    "semantic_hash": "46b0780bd56312ea2d1bab391f179e89"
+  },
+  "backend/src/RooyanEventHandler.Domain/Rules/CapacityRules.cs": {
+    "mtime": 1787519259.7516594,
+    "seen": 1788096334.5142105,
+    "ast_hash": "26581dd5be744ea1268432038bdc90d9",
+    "semantic_hash": "26581dd5be744ea1268432038bdc90d9"
+  },
+  "backend/src/RooyanEventHandler.Domain/Rules/DiscountRules.cs": {
+    "mtime": 1787519270.6768994,
+    "seen": 1788096334.5142117,
+    "ast_hash": "5402498a9fd03f4ab3b1afe4aef0707f",
+    "semantic_hash": "5402498a9fd03f4ab3b1afe4aef0707f"
+  },
+  "backend/src/RooyanEventHandler.Domain/Rules/InvoiceRules.cs": {
+    "mtime": 1787519289.4208376,
+    "seen": 1788096334.5142126,
+    "ast_hash": "30d6c70992435634515c93dea6ab3cf4",
+    "semantic_hash": "30d6c70992435634515c93dea6ab3cf4"
+  },
+  "backend/src/RooyanEventHandler.Domain/Rules/RevenueRules.cs": {
+    "mtime": 1787519291.8746963,
+    "seen": 1788096334.5142136,
+    "ast_hash": "468a5188d9e497f2b02f06d4f3fc0622",
+    "semantic_hash": "468a5188d9e497f2b02f06d4f3fc0622"
+  },
+  "backend/src/RooyanEventHandler.Domain/ValueObjects/PhoneNumber.cs": {
+    "mtime": 1787518881.2275295,
+    "seen": 1788096334.514215,
+    "ast_hash": "175d733ab63d3616e6808134f775fb59",
+    "semantic_hash": "175d733ab63d3616e6808134f775fb59"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Caching/MemoryAppCache.cs": {
+    "mtime": 1787520810.0358512,
+    "seen": 1788096334.514216,
+    "ast_hash": "a4d4401ef1806d933c93239be281c310",
+    "semantic_hash": "a4d4401ef1806d933c93239be281c310"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/DependencyInjection.cs": {
+    "mtime": 1787573800.6530144,
+    "seen": 1788096334.5142171,
+    "ast_hash": "a05e1d28249cee9cecdda0891f1a48af",
+    "semantic_hash": "a05e1d28249cee9cecdda0891f1a48af"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Jobs/BackgroundJobs.cs": {
+    "mtime": 1787932424.9469042,
+    "seen": 1788096334.5142183,
+    "ast_hash": "c5bae9a475317424d9d384aa84f938ce",
+    "semantic_hash": "c5bae9a475317424d9d384aa84f938ce"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Limits/FeatureLimitService.cs": {
+    "mtime": 1787600693.6620083,
+    "seen": 1788096334.5142193,
+    "ast_hash": "8c373cba8cf16ba2e4f4b0ecef76c2df",
+    "semantic_hash": "8c373cba8cf16ba2e4f4b0ecef76c2df"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Notifications/JsonNotificationTemplateRenderer.cs": {
+    "mtime": 1787520721.2700725,
+    "seen": 1788096334.5142202,
+    "ast_hash": "e56de6da9b93f7b50dd9ccf31413b62d",
+    "semantic_hash": "e56de6da9b93f7b50dd9ccf31413b62d"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/AppDbContext.cs": {
+    "mtime": 1787804995.9869902,
+    "seen": 1788096334.5142214,
+    "ast_hash": "a0d362765818d9df01c452989f6c8d16",
+    "semantic_hash": "a0d362765818d9df01c452989f6c8d16"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/DatabaseSeeder.cs": {
+    "mtime": 1787576457.4618027,
+    "seen": 1788096334.5142226,
+    "ast_hash": "fff3b1f13d31ccde4df6aa56d86940b5",
+    "semantic_hash": "fff3b1f13d31ccde4df6aa56d86940b5"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/20260823231414_Initial.Designer.cs": {
+    "mtime": 1787526854.855045,
+    "seen": 1788096334.5142236,
+    "ast_hash": "9efe52a9cc54dd5e0805a5530ba88c25",
+    "semantic_hash": "9efe52a9cc54dd5e0805a5530ba88c25"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/20260823231414_Initial.cs": {
+    "mtime": 1787526854.8540468,
+    "seen": 1788096334.5142245,
+    "ast_hash": "d2aa31034ac14f3daf80a65607d2df3a",
+    "semantic_hash": "d2aa31034ac14f3daf80a65607d2df3a"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/20260827043213_AddAdminBotInstanceId.Designer.cs": {
+    "mtime": 1787805134.019029,
+    "seen": 1788096334.5142257,
+    "ast_hash": "b425b5006e8f96b05cc599369a460a8b",
+    "semantic_hash": "b425b5006e8f96b05cc599369a460a8b"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/20260827043213_AddAdminBotInstanceId.cs": {
+    "mtime": 1787805134.018031,
+    "seen": 1788096334.5142267,
+    "ast_hash": "c637d8ae82a77322fecaf7f8407a7a40",
+    "semantic_hash": "c637d8ae82a77322fecaf7f8407a7a40"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/20260830122857_AddPosterFileContent.Designer.cs": {
+    "mtime": 1788092938.0368924,
+    "seen": 1788096334.5142279,
+    "ast_hash": "b02a4f552fded455ba93a4a7c3a2ab99",
+    "semantic_hash": "b02a4f552fded455ba93a4a7c3a2ab99"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/20260830122857_AddPosterFileContent.cs": {
+    "mtime": 1788092938.0358865,
+    "seen": 1788096334.514229,
+    "ast_hash": "c7d49b19c6524e53c68efcb2aefaf2b3",
+    "semantic_hash": "c7d49b19c6524e53c68efcb2aefaf2b3"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Persistence/Migrations/AppDbContextModelSnapshot.cs": {
+    "mtime": 1788092938.0378928,
+    "seen": 1788096334.51423,
+    "ast_hash": "947a700dda04f682ca4c504cf8f509b8",
+    "semantic_hash": "947a700dda04f682ca4c504cf8f509b8"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/EventCancelled.json": {
+    "mtime": 1787521325.7508092,
+    "seen": 1788096334.5142312,
+    "ast_hash": "1cf722b8d02ff80d4472f281a9d48e4a",
+    "semantic_hash": "1cf722b8d02ff80d4472f281a9d48e4a"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/EventCapacityIncreased.json": {
+    "mtime": 1787521325.765822,
+    "seen": 1788096334.5142324,
+    "ast_hash": "26cc54d410601a0859b23acfff4c683d",
+    "semantic_hash": "26cc54d410601a0859b23acfff4c683d"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/EventReminder.json": {
+    "mtime": 1787521325.782387,
+    "seen": 1788096334.5142334,
+    "ast_hash": "d1f39912150c39b0d5a95b18e83ea200",
+    "semantic_hash": "d1f39912150c39b0d5a95b18e83ea200"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/EventUpdated.json": {
+    "mtime": 1787521325.7783897,
+    "seen": 1788096334.5142343,
+    "ast_hash": "8fadf8f4edd4cbc717782c3cd55d21c3",
+    "semantic_hash": "8fadf8f4edd4cbc717782c3cd55d21c3"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/InvoiceExpired.json": {
+    "mtime": 1787521325.752807,
+    "seen": 1788096334.5142355,
+    "ast_hash": "7e2d979b83c030058a06b5f70e6886e5",
+    "semantic_hash": "7e2d979b83c030058a06b5f70e6886e5"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/InvoiceExpiring.json": {
+    "mtime": 1787521325.7628355,
+    "seen": 1788096334.5142365,
+    "ast_hash": "dba740cd127b30cd62e68ef8f9233fe8",
+    "semantic_hash": "dba740cd127b30cd62e68ef8f9233fe8"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/NewEvent.json": {
+    "mtime": 1787521325.788388,
+    "seen": 1788096334.5142376,
+    "ast_hash": "e8da4011f67436f9bbb4379281d1c6b6",
+    "semantic_hash": "e8da4011f67436f9bbb4379281d1c6b6"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/PaymentRejected.json": {
+    "mtime": 1787521325.7803905,
+    "seen": 1788096334.51424,
+    "ast_hash": "1b899550c00d090267a1b050bfb86fd8",
+    "semantic_hash": "1b899550c00d090267a1b050bfb86fd8"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/RegistrationConfirmed.json": {
+    "mtime": 1787521325.785388,
+    "seen": 1788096334.514241,
+    "ast_hash": "3308e04bedcd315522a821564122750b",
+    "semantic_hash": "3308e04bedcd315522a821564122750b"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/RegistrationEditApproved.json": {
+    "mtime": 1787521325.7488093,
+    "seen": 1788096334.5142424,
+    "ast_hash": "d6805581023c09f8047187ba40e09ba4",
+    "semantic_hash": "d6805581023c09f8047187ba40e09ba4"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/RegistrationEditRejected.json": {
+    "mtime": 1787521325.7648299,
+    "seen": 1788096334.5142434,
+    "ast_hash": "ffa5e2f3829a1cbb8b545e46e7e06b86",
+    "semantic_hash": "ffa5e2f3829a1cbb8b545e46e7e06b86"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/RegistrationEditRequested.json": {
+    "mtime": 1787521325.7588253,
+    "seen": 1788096334.5142443,
+    "ast_hash": "45e2229462fb6786e693d9efa439ff4a",
+    "semantic_hash": "45e2229462fb6786e693d9efa439ff4a"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Resources/Messages/fa/RegistrationReceiptReceived.json": {
+    "mtime": 1787521325.7548149,
+    "seen": 1788096334.5142453,
+    "ast_hash": "55f3ac35349125ffc399787449ef001e",
+    "semantic_hash": "55f3ac35349125ffc399787449ef001e"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/RooyanEventHandler.Infrastructure.csproj": {
+    "mtime": 1787745670.734539,
+    "seen": 1788096334.5142465,
+    "ast_hash": "b256d1412790f53732ce59ba3f87c521",
+    "semantic_hash": "b256d1412790f53732ce59ba3f87c521"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Security/CredentialIssuer.cs": {
+    "mtime": 1787520686.6732094,
+    "seen": 1788096334.5142477,
+    "ast_hash": "35ead87e3b689fe6ae9ac1b75cd1c6e8",
+    "semantic_hash": "35ead87e3b689fe6ae9ac1b75cd1c6e8"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Security/SecurityAdapters.cs": {
+    "mtime": 1787520796.5640204,
+    "seen": 1788096334.5142486,
+    "ast_hash": "226cb04072a2ae95c6a3f302e562809e",
+    "semantic_hash": "226cb04072a2ae95c6a3f302e562809e"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/Telegram/TenantTelegramSender.cs": {
+    "mtime": 1787935244.49708,
+    "seen": 1788096334.5142498,
+    "ast_hash": "1ecac55c22879568f78d9ecd63b61a1b",
+    "semantic_hash": "1ecac55c22879568f78d9ecd63b61a1b"
+  },
+  "backend/src/RooyanEventHandler.Infrastructure/UtcClock.cs": {
+    "mtime": 1787526822.6102524,
+    "seen": 1788096334.5142508,
+    "ast_hash": "2c8cdb58eb89f9d7cc13ec0d1b95fa41",
+    "semantic_hash": "2c8cdb58eb89f9d7cc13ec0d1b95fa41"
+  },
+  "backend/src/RooyanEventHandler.Worker/Program.cs": {
+    "mtime": 1787743890.849428,
+    "seen": 1788096334.5142517,
+    "ast_hash": "2af835e199d92faf22020de2fe904bc3",
+    "semantic_hash": "2af835e199d92faf22020de2fe904bc3"
+  },
+  "backend/src/RooyanEventHandler.Worker/RooyanEventHandler.Worker.csproj": {
+    "mtime": 1787748450.6108243,
+    "seen": 1788096334.514253,
+    "ast_hash": "13b1c10f66841eb413beaa12720f3518",
+    "semantic_hash": "13b1c10f66841eb413beaa12720f3518"
+  },
+  "backend/src/RooyanEventHandler.Worker/appsettings.json": {
+    "mtime": 1787526556.537,
+    "seen": 1788096334.5142539,
+    "ast_hash": "980b633ea101a6263cbb126808dac870",
+    "semantic_hash": "980b633ea101a6263cbb126808dac870"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/AdminAndPublicQueriesTests.cs": {
+    "mtime": 1787811662.8452623,
+    "seen": 1788096334.5142548,
+    "ast_hash": "7df04e47ae81c0ff68da2e4f2975e401",
+    "semantic_hash": "7df04e47ae81c0ff68da2e4f2975e401"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/EventFlowTests.cs": {
+    "mtime": 1787522243.2944276,
+    "seen": 1788096334.5142558,
+    "ast_hash": "d4cc8c37ab0a4588d2611b6003e13ac0",
+    "semantic_hash": "d4cc8c37ab0a4588d2611b6003e13ac0"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/RooyanEventHandler.Application.Tests.csproj": {
+    "mtime": 1787526702.557,
+    "seen": 1788096334.514257,
+    "ast_hash": "796a8ab8aed7285f2bfab12abfe8dd0a",
+    "semantic_hash": "796a8ab8aed7285f2bfab12abfe8dd0a"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/SettingsCrudTests.cs": {
+    "mtime": 1787599031.3119502,
+    "seen": 1788096334.5142581,
+    "ast_hash": "2293e5b8658dc1eb5e2b1db710ea85ed",
+    "semantic_hash": "2293e5b8658dc1eb5e2b1db710ea85ed"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/TenantIsolationTests.cs": {
+    "mtime": 1787813905.92764,
+    "seen": 1788096334.514259,
+    "ast_hash": "f0a1c8ca639faa531dad86b6a9da9d6b",
+    "semantic_hash": "f0a1c8ca639faa531dad86b6a9da9d6b"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/UnitTest1.cs": {
+    "mtime": 1787518583.8471584,
+    "seen": 1788096334.5142603,
+    "ast_hash": "2b38d5355e07c0cc8e4cc48cacb9c03f",
+    "semantic_hash": "2b38d5355e07c0cc8e4cc48cacb9c03f"
+  },
+  "backend/tests/RooyanEventHandler.Application.Tests/UserStartTests.cs": {
+    "mtime": 1787654850.8417778,
+    "seen": 1788096334.5142612,
+    "ast_hash": "c5a417b7b1236e86dd7dbbc59e3040a3",
+    "semantic_hash": "c5a417b7b1236e86dd7dbbc59e3040a3"
+  },
+  "backend/tests/RooyanEventHandler.Domain.Tests/CapacityAndDiscountRulesTests.cs": {
+    "mtime": 1787522134.9962268,
+    "seen": 1788096334.5142624,
+    "ast_hash": "04942b15dc8317b9c6f33d023aa17486",
+    "semantic_hash": "04942b15dc8317b9c6f33d023aa17486"
+  },
+  "backend/tests/RooyanEventHandler.Domain.Tests/RooyanEventHandler.Domain.Tests.csproj": {
+    "mtime": 1787526702.335,
+    "seen": 1788096334.5142634,
+    "ast_hash": "662936ada673b9155b51f98330e9be18",
+    "semantic_hash": "662936ada673b9155b51f98330e9be18"
+  },
+  "backend/tests/RooyanEventHandler.Domain.Tests/UnitTest1.cs": {
+    "mtime": 1787518581.9873934,
+    "seen": 1788096334.5142646,
+    "ast_hash": "6c66d19152e550f354438acb9e6f32e5",
+    "semantic_hash": "6c66d19152e550f354438acb9e6f32e5"
+  },
+  "backend/tests/RooyanEventHandler.Integration.Tests/RooyanEventHandler.Integration.Tests.csproj": {
+    "mtime": 1787526702.204,
+    "seen": 1788096334.5142655,
+    "ast_hash": "55fd24974a7d62345ca27b396db91e95",
+    "semantic_hash": "55fd24974a7d62345ca27b396db91e95"
+  },
+  "backend/tests/RooyanEventHandler.Integration.Tests/UnitTest1.cs": {
+    "mtime": 1787518585.7859828,
+    "seen": 1788096334.5142667,
+    "ast_hash": "434bd314a70326bfd69d062f1d8b9f88",
+    "semantic_hash": "434bd314a70326bfd69d062f1d8b9f88"
+  },
+  "client-bot-admin/RooyanEventHandler.Bot.Admin.slnx": {
+    "mtime": 1787580459.1149647,
+    "seen": 1788096334.514268,
+    "ast_hash": "ea30f66b5624df4e70d5fa3c6ad44b03",
+    "semantic_hash": "ea30f66b5624df4e70d5fa3c6ad44b03"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/ApiClient/BackendApi.cs": {
+    "mtime": 1787935285.4741428,
+    "seen": 1788096334.5142689,
+    "ast_hash": "84f26ee24e4bd6ccb0242cda97a6b94a",
+    "semantic_hash": "84f26ee24e4bd6ccb0242cda97a6b94a"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/Program.cs": {
+    "mtime": 1787599260.570953,
+    "seen": 1788096334.5142763,
+    "ast_hash": "e4401b32ba8df5a06e33051d3b9ce1df",
+    "semantic_hash": "e4401b32ba8df5a06e33051d3b9ce1df"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/Resources/BotStrings.fa.json": {
+    "mtime": 1787933485.491288,
+    "seen": 1788096334.5142775,
+    "ast_hash": "faeb6ed0be16037648d30504e5c0db3d",
+    "semantic_hash": "faeb6ed0be16037648d30504e5c0db3d"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/RooyanEventHandler.Bot.Admin.csproj": {
+    "mtime": 1787601334.1117008,
+    "seen": 1788096334.5142784,
+    "ast_hash": "9f90f25b53266e5d272f3557e74d3911",
+    "semantic_hash": "9f90f25b53266e5d272f3557e74d3911"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/State/AdminConversation.cs": {
+    "mtime": 1788091589.0510242,
+    "seen": 1788096334.5142796,
+    "ast_hash": "56a5f54e2e3b25906e21b8a24ca85196",
+    "semantic_hash": "56a5f54e2e3b25906e21b8a24ca85196"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/State/BotStrings.cs": {
+    "mtime": 1787602017.7999287,
+    "seen": 1788096334.5142808,
+    "ast_hash": "0e73fb612785681e5d20b6a4e0b9568a",
+    "semantic_hash": "0e73fb612785681e5d20b6a4e0b9568a"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/UpdateHandlers/AdminDispatcher.Discounts.cs": {
+    "mtime": 1787932424.9499056,
+    "seen": 1788096334.514282,
+    "ast_hash": "72c261b541cd154e1a7fb59f4363e833",
+    "semantic_hash": "72c261b541cd154e1a7fb59f4363e833"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/UpdateHandlers/AdminDispatcher.Settings.cs": {
+    "mtime": 1787786400.4208367,
+    "seen": 1788096334.514283,
+    "ast_hash": "5e47c06ca362b0e5954c7c7f8a0888f6",
+    "semantic_hash": "5e47c06ca362b0e5954c7c7f8a0888f6"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/UpdateHandlers/AdminDispatcher.cs": {
+    "mtime": 1788091735.9661129,
+    "seen": 1788096334.5142841,
+    "ast_hash": "b8a5d2cacbde32dbabcd268d1a105980",
+    "semantic_hash": "b8a5d2cacbde32dbabcd268d1a105980"
+  },
+  "client-bot-admin/src/RooyanEventHandler.Bot.Admin/appsettings.json": {
+    "mtime": 1787804849.1059966,
+    "seen": 1788096334.5142853,
+    "ast_hash": "46cbce96020bfeeb8c6eb3e5c9a38173",
+    "semantic_hash": "46cbce96020bfeeb8c6eb3e5c9a38173"
+  },
+  "client-bot-admin/tests/RooyanEventHandler.Bot.Admin.Tests/AdminBotTests.cs": {
+    "mtime": 1787606434.7285757,
+    "seen": 1788096334.5142863,
+    "ast_hash": "11c8f5d112885bae656da5bd4577808b",
+    "semantic_hash": "11c8f5d112885bae656da5bd4577808b"
+  },
+  "client-bot-admin/tests/RooyanEventHandler.Bot.Admin.Tests/RooyanEventHandler.Bot.Admin.Tests.csproj": {
+    "mtime": 1787581874.7299588,
+    "seen": 1788096334.5142875,
+    "ast_hash": "3f7ed371fcf79ff953c62269bcfdc4fd",
+    "semantic_hash": "3f7ed371fcf79ff953c62269bcfdc4fd"
+  },
+  "client-bot/RooyanEventHandler.Bot.slnx": {
+    "mtime": 1787518594.3390024,
+    "seen": 1788096334.5142884,
+    "ast_hash": "d9ad2f101b6c09f2c2d2829f5df6182a",
+    "semantic_hash": "d9ad2f101b6c09f2c2d2829f5df6182a"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/ApiClient/BackendApi.cs": {
+    "mtime": 1787652850.4787693,
+    "seen": 1788096334.5142894,
+    "ast_hash": "0821f355030795c5f76c144c14041e55",
+    "semantic_hash": "0821f355030795c5f76c144c14041e55"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/Program.cs": {
+    "mtime": 1787578719.676645,
+    "seen": 1788096334.5142903,
+    "ast_hash": "adbd1ddcad5fb08bed218bc63c33b94f",
+    "semantic_hash": "adbd1ddcad5fb08bed218bc63c33b94f"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/Resources/BotStrings.cs": {
+    "mtime": 1787601357.57575,
+    "seen": 1788096334.5142918,
+    "ast_hash": "34f8b1a252042aab9d56110346894dc4",
+    "semantic_hash": "34f8b1a252042aab9d56110346894dc4"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/Resources/BotStrings.fa.json": {
+    "mtime": 1787811412.5846486,
+    "seen": 1788096334.5142927,
+    "ast_hash": "9a728f4d5c7b3cbc92182b110837a33b",
+    "semantic_hash": "9a728f4d5c7b3cbc92182b110837a33b"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/RooyanEventHandler.Bot.csproj": {
+    "mtime": 1787601454.081399,
+    "seen": 1788096334.514294,
+    "ast_hash": "4c1b2641154c1d60a580cb10ad1a26fd",
+    "semantic_hash": "4c1b2641154c1d60a580cb10ad1a26fd"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/State/Conversation.cs": {
+    "mtime": 1787580227.3739421,
+    "seen": 1788096334.514295,
+    "ast_hash": "320a4758e660ed4800a13502167c796a",
+    "semantic_hash": "320a4758e660ed4800a13502167c796a"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/UpdateHandlers/UpdateDispatcher.cs": {
+    "mtime": 1788091838.108615,
+    "seen": 1788096334.514296,
+    "ast_hash": "8d92f205afab1ee02a0618858eb5283e",
+    "semantic_hash": "8d92f205afab1ee02a0618858eb5283e"
+  },
+  "client-bot/src/RooyanEventHandler.Bot/appsettings.json": {
+    "mtime": 1787652712.6869504,
+    "seen": 1788096334.514297,
+    "ast_hash": "aa55794eedd0d00fe77cf07ff8be7798",
+    "semantic_hash": "aa55794eedd0d00fe77cf07ff8be7798"
+  },
+  "client-bot/tests/RooyanEventHandler.Bot.Tests/BackendApiHeaderTests.cs": {
+    "mtime": 1787581769.9001403,
+    "seen": 1788096334.5142982,
+    "ast_hash": "bafca3829a23218e0af5c166eabf9ad4",
+    "semantic_hash": "bafca3829a23218e0af5c166eabf9ad4"
+  },
+  "client-bot/tests/RooyanEventHandler.Bot.Tests/RooyanEventHandler.Bot.Tests.csproj": {
+    "mtime": 1787518617.1455715,
+    "seen": 1788096334.5142994,
+    "ast_hash": "e75130a4939dd90498511d32a45a68fb",
+    "semantic_hash": "e75130a4939dd90498511d32a45a68fb"
+  },
+  "client-bot/tests/RooyanEventHandler.Bot.Tests/UiAndStateTests.cs": {
+    "mtime": 1787581791.222508,
+    "seen": 1788096334.5143003,
+    "ast_hash": "856379beb97ed7b371447c2a675d8a78",
+    "semantic_hash": "856379beb97ed7b371447c2a675d8a78"
+  },
+  "owner-bot/RooyanEventHandler.ServiceOwnerBot.slnx": {
+    "mtime": 1787518595.1499515,
+    "seen": 1788096334.5143015,
+    "ast_hash": "d078af773784b43dc704f82f0209477b",
+    "semantic_hash": "d078af773784b43dc704f82f0209477b"
+  },
+  "owner-bot/src/RooyanEventHandler.ServiceOwnerBot/Program.cs": {
+    "mtime": 1787683247.3578148,
+    "seen": 1788096334.5143025,
+    "ast_hash": "801cee1e134a03d77ac568843e366f0f",
+    "semantic_hash": "801cee1e134a03d77ac568843e366f0f"
+  },
+  "owner-bot/src/RooyanEventHandler.ServiceOwnerBot/RooyanEventHandler.ServiceOwnerBot.csproj": {
+    "mtime": 1787578685.967385,
+    "seen": 1788096334.5143034,
+    "ast_hash": "1f9d8d451417d3d7acef8700f277ec30",
+    "semantic_hash": "1f9d8d451417d3d7acef8700f277ec30"
+  },
+  "owner-bot/src/RooyanEventHandler.ServiceOwnerBot/appsettings.json": {
+    "mtime": 1787759496.177,
+    "seen": 1788096334.5143044,
+    "ast_hash": "4b756ac15225ebd527031cf207e27927",
+    "semantic_hash": "4b756ac15225ebd527031cf207e27927"
+  },
+  "owner-bot/tests/RooyanEventHandler.ServiceOwnerBot.Tests/RooyanEventHandler.ServiceOwnerBot.Tests.csproj": {
+    "mtime": 1787518617.9872923,
+    "seen": 1788096334.5143058,
+    "ast_hash": "dd3edd3e05f146cd934e48046db0c98d",
+    "semantic_hash": "dd3edd3e05f146cd934e48046db0c98d"
+  },
+  "owner-bot/tests/RooyanEventHandler.ServiceOwnerBot.Tests/UnitTest1.cs": {
+    "mtime": 1787518573.57368,
+    "seen": 1788096334.5143068,
+    "ast_hash": "e2fbfe0f16b4048d74c70f643a90c176",
+    "semantic_hash": "e2fbfe0f16b4048d74c70f643a90c176"
+  },
+  "package.json": {
+    "mtime": 1787785540.6359982,
+    "seen": 1788096334.5143077,
+    "ast_hash": "8a80554c91d9fca8acb82f023de02f11",
+    "semantic_hash": "8a80554c91d9fca8acb82f023de02f11"
+  }
+}

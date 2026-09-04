@@ -105,14 +105,23 @@ public sealed class SubmitReceiptHandler(
         };
 
         // Process files: client bot provides ClientFileId and FileContent
-        // We'll also forward to admin bot to get AdminFileId
+        // We'll also forward to admin bot to get AdminFileId.
+        // BotAdmins live under the ADMIN bot, and the link is stored on the
+        // client bot row (ClientBot.AdminBotInstanceId -> admin bot Id).
         var receiptFiles = new List<PaymentReceiptFile>();
 
-        // Get the first active admin for this tenant to send receipt photos to
-        var adminUser = await db.BotAdmins
-            .Where(a => a.BotInstanceId == botId && a.IsActive && a.TelegramUserId != 0)
-            .Select(a => a.TelegramUserId)
+        var adminBotId = await db.BotInstances
+            .Where(b => b.Id == botId && b.AdminBotInstanceId != null)
+            .Select(b => b.AdminBotInstanceId!.Value)
             .FirstOrDefaultAsync(ct);
+
+        // Get the first active admin for this tenant to send receipt photos to
+        var adminUser = adminBotId != Guid.Empty
+            ? await db.BotAdmins
+                .Where(a => a.BotInstanceId == adminBotId && a.IsActive && a.TelegramUserId != 0)
+                .Select(a => a.TelegramUserId)
+                .FirstOrDefaultAsync(ct)
+            : 0;
 
         for (int i = 0; i < request.Files.Count; i++)
         {
@@ -120,29 +129,22 @@ public sealed class SubmitReceiptHandler(
             string? adminFileId = null;
 
             // If we have file content, forward to admin bot to get its file_id
-            if (f.FileContent != null && f.FileContent.Length > 0 && adminUser != 0)
+            if (f.FileContent != null && f.FileContent.Length > 0 && adminUser != 0 && adminBotId != Guid.Empty)
             {
-                // Get the paired admin bot instance
-                var adminBot = await db.BotInstances
-                    .FirstOrDefaultAsync(b => b.AdminBotInstanceId == botId && b.DeletedAt == null, ct);
-
-                if (adminBot != null)
+                try
                 {
-                    try
-                    {
-                        // Send photo to the first active admin's chat to get admin bot's file_id
-                        var adminFileIdResult = await telegramSender.SendPhotoAsync(
-                            adminBot.Id,
-                            f.FileContent,
-                            adminUser, // Send to first active admin's chat
-                            ct);
-                        adminFileId = adminFileIdResult;
-                    }
-                    catch (Exception)
-                    {
-                        // Log but don't fail the submission
-                        // The file will still have ClientFileId
-                    }
+                    // Send photo to the first active admin's chat to get admin bot's file_id
+                    var adminFileIdResult = await telegramSender.SendPhotoAsync(
+                        adminBotId,
+                        f.FileContent,
+                        adminUser, // Send to first active admin's chat
+                        ct);
+                    adminFileId = adminFileIdResult;
+                }
+                catch (Exception)
+                {
+                    // Log but don't fail the submission
+                    // The file will still have ClientFileId
                 }
             }
 
@@ -169,10 +171,7 @@ public sealed class SubmitReceiptHandler(
 
         // Notify ALL active admins (spec §12: PaymentReview audience).
         // Resolve admin bot ID — BotAdmins are stored under the admin bot, not the client bot.
-        var adminBotId = await db.BotInstances
-            .Where(b => b.Id == botId && b.AdminBotInstanceId != null)
-            .Select(b => b.AdminBotInstanceId!.Value)
-            .FirstOrDefaultAsync(ct);
+        // (adminBotId was already resolved above for the photo forwarding.)
         var notifyBotId = adminBotId != Guid.Empty ? adminBotId : botId;
 
         db.Notifications.Add(new Notification

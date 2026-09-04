@@ -106,7 +106,7 @@ public sealed class PaymentReviewHandlers(
             {
                 EventId = registration.EventId,
                 Amount = invoice.FinalAmount.ToString()
-            }, botId);
+            }, payment.BotInstanceId);
 
             AuditWriter.Add(db, now.UtcNow, botId, ActorType.BotAdmin, ctx.ActorId,
                 "Payment.Approve", "Payment", payment.Id, success: true);
@@ -136,7 +136,7 @@ public sealed class PaymentReviewHandlers(
             NotifyUser("PaymentRejected", new
             {
                 Reason = reason
-            }, botId);
+            }, payment.BotInstanceId);
 
             AuditWriter.Add(db, now.UtcNow, botId, ActorType.BotAdmin, ctx.ActorId,
                 "Payment.Reject", "Payment", payment.Id, success: true);
@@ -152,6 +152,9 @@ public sealed class PaymentReviewHandlers(
         return new PaymentReviewResult(payment.Id, payment.Status);
 
         // Local helper building a User-scope notification row for the payer.
+        // NOTE: tenant must be the CLIENT bot (payment.BotInstanceId) — the user
+        // only chats with the client bot, so the delivery worker must send with
+        // the client bot's token. Sending via the admin bot yields Telegram 403.
         void NotifyUser(string key, object payload, Guid tenant)
         {
             db.Notifications.Add(new Notification
