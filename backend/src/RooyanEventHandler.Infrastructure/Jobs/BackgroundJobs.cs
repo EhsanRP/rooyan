@@ -442,7 +442,25 @@ public sealed class BroadcastDeliveryWorker(IServiceScopeFactory scopes, ILogger
                 }
 
                 var payload = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(broadcast.SourcePayloadJson);
-                var text = payload is not null && payload.TryGetValue("text", out var t) ? t : string.Empty;
+                var text = ExtractBroadcastText(broadcast.SourcePayloadJson, payload);
+
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    // Don't hammer Telegram with empty sends — fail visibly instead.
+                    logger.LogError(
+                        "Broadcast {BroadcastId} has EMPTY text (payload: {Payload}); marking all pending recipients failed",
+                        broadcast.Id, broadcast.SourcePayloadJson);
+                    foreach (var recipient in broadcast.Recipients.Where(r => r.Status == BroadcastRecipientStatus.Pending))
+                    {
+                        recipient.Status = BroadcastRecipientStatus.Failed;
+                        recipient.LastError = "Broadcast text is empty";
+                    }
+                    broadcast.Status = BroadcastStatus.Completed;
+                    broadcast.CompletedAt = DateTimeOffset.UtcNow;
+                    broadcast.FailedCount = broadcast.Recipients.Count(r => r.Status == BroadcastRecipientStatus.Failed);
+                    await db.SaveChangesAsync(ct);
+                    continue;
+                }
 
                 var pending = broadcast.Recipients.Where(r => r.Status == BroadcastRecipientStatus.Pending).Take(25).ToList();
 
@@ -516,6 +534,37 @@ public sealed class BroadcastDeliveryWorker(IServiceScopeFactory scopes, ILogger
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
             }
         }
+    }
+
+    /// <summary>
+    /// Extracts the message text from a broadcast payload. The queue side
+    /// serializes <c>new { request.Text }</c> (capital T) while old code read
+    /// lowercase "text" — that silent mismatch delivered EMPTY strings to
+    /// Telegram (HTTP 400 "message text is empty") for every broadcast.
+    /// This accepts both casings plus any single non-empty value.
+    /// </summary>
+    private static string ExtractBroadcastText(string payloadJson, Dictionary<string, string>? payload)
+    {
+        if (payload is not null)
+        {
+            if (payload.TryGetValue("text", out var t) && !string.IsNullOrWhiteSpace(t)) return t;
+            if (payload.TryGetValue("Text", out t) && !string.IsNullOrWhiteSpace(t)) return t;
+            foreach (var v in payload.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(v)) return v;
+            }
+        }
+        else
+        {
+            // Not a JSON object at all — maybe the raw text was stored directly.
+            try
+            {
+                var raw = System.Text.Json.JsonSerializer.Deserialize<string>(payloadJson);
+                if (!string.IsNullOrWhiteSpace(raw)) return raw;
+            }
+            catch (System.Text.Json.JsonException) { /* fall through to empty */ }
+        }
+        return string.Empty;
     }
 }
 
