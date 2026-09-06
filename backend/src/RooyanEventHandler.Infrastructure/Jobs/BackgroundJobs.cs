@@ -267,6 +267,14 @@ public sealed class NotificationDeliveryWorker(
                             ? kv.Value.GetString() ?? string.Empty
                             : kv.Value.GetRawText());
                     var template = renderer.Render(notification.NotificationKey, "fa", placeholders);
+                    if (template == notification.NotificationKey)
+                    {
+                        // Fail-safe in the renderer returns the raw key — that is
+                        // what users would literally receive, so shout about it.
+                        logger.LogWarning(
+                            "Template file missing for notification key {Key} (expected Resources/Messages/fa/{Key}.json); users will see the raw key",
+                            notification.NotificationKey, notification.NotificationKey);
+                    }
 
                     var allDelivered = true;
                     foreach (var (botUserId, telegramUserId, sendViaBotId) in recipients.Take(500))
@@ -274,14 +282,31 @@ public sealed class NotificationDeliveryWorker(
                         var senderBotId = sendViaBotId != Guid.Empty
                             ? sendViaBotId
                             : notification.BotInstanceId;
-                        var delivered = await sender.SendTextAsync(
+                        var outcome = await sender.SendTextAsync(
                             senderBotId, telegramUserId, template, ct);
+                        var delivered = outcome == TelegramSendOutcome.Sent;
+
+                        if (outcome == TelegramSendOutcome.ConfigurationError)
+                        {
+                            logger.LogError(
+                                "Notification {NotificationId} ({Key}) to chat {ChatId} via bot {BotId}: BOT TOKEN INVALID — users must NOT be flagged; rotate the token, restart api+worker",
+                                notification.Id, notification.NotificationKey, telegramUserId, senderBotId);
+                        }
+                        else if (!delivered)
+                        {
+                            // The sender already logged the Telegram error code;
+                            // record WHO failed so the tenant/bot mismatch is visible.
+                            logger.LogWarning(
+                                "Notification {NotificationId} ({Key}) to chat {ChatId} via bot {BotId} failed (NotReachable)",
+                                notification.Id, notification.NotificationKey, telegramUserId, senderBotId);
+                        }
 
                         // Only BotUser rows carry IsTelegramBlocked. AllAdmins recipients
                         // are BotAdmin ids — never touch BotUsers for them (the old code
                         // did FirstAsync on BotUsers with an admin id and could throw or
-                        // flag the wrong row).
-                        if (!delivered && botUserId is Guid uid &&
+                        // flag the wrong row). And a broken bot token must NEVER mass-flag
+                        // users as blocked — only per-chat NotReachable flags them.
+                        if (outcome == TelegramSendOutcome.NotReachable && botUserId is Guid uid &&
                             notification.RecipientScope != RecipientScopeType.AllAdmins)
                         {
                             var user = await db.BotUsers.FirstOrDefaultAsync(u => u.Id == uid, ct);
@@ -440,10 +465,29 @@ public sealed class BroadcastDeliveryWorker(IServiceScopeFactory scopes, ILogger
                                       tenantId != Guid.Empty
                         ? tenantId
                         : broadcast.BotInstanceId;
-                    var sent = await sender.SendTextAsync(senderBotId, recipient.TelegramUserId, text, ct);
+                    var outcome = await sender.SendTextAsync(senderBotId, recipient.TelegramUserId, text, ct);
+                    var sent = outcome == TelegramSendOutcome.Sent;
+
+                    if (outcome == TelegramSendOutcome.ConfigurationError)
+                    {
+                        logger.LogError(
+                            "Broadcast {BroadcastId} recipient {ChatId} via bot {BotId} failed: BOT TOKEN INVALID — rotate the token, restart api+worker",
+                            broadcast.Id, recipient.TelegramUserId, senderBotId);
+                    }
+                    else if (!sent)
+                    {
+                        // The sender already logged the Telegram error code;
+                        // record WHICH bot+chat failed so tenant mismatches and
+                        // stale tokens are diagnosable from the worker log alone.
+                        logger.LogWarning(
+                            "Broadcast {BroadcastId} recipient {ChatId} via bot {BotId} failed: NotReachable (attempt {Attempts})",
+                            broadcast.Id, recipient.TelegramUserId, senderBotId, recipient.Attempts);
+                    }
 
                     recipient.Status = sent ? BroadcastRecipientStatus.Sent : BroadcastRecipientStatus.Failed;
-                    recipient.LastError = sent ? null : "Blocked or unreachable";
+                    recipient.LastError = sent ? null : outcome == TelegramSendOutcome.ConfigurationError
+                        ? $"Bot {senderBotId} token invalid — rotate via PATCH /api/platform/bots/{senderBotId}/token"
+                        : $"Not reachable via bot {senderBotId} (blocked? chat not found? see worker log)";
                     recipient.SentAt = sent ? DateTimeOffset.UtcNow : null;
 
                     broadcast.SuccessCount = broadcast.Recipients.Count(r => r.Status == BroadcastRecipientStatus.Sent);
