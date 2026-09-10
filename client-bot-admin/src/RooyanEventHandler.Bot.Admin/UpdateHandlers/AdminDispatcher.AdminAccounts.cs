@@ -38,7 +38,7 @@ public sealed partial class AdminDispatcher
             if (a.Role != BotAdminRole.SuperAdmin)
             {
                 row.Add(InlineKeyboardButton.WithCallbackData(state == S("admins_active")
-                    ? S("admins_deactivate_btn") : S("admins_activate_btn"), $"adminstoggle:{a.Id}"));
+                    ? S("admins_deactivate_btn") : S("admins_activate_btn"), $"adminstoggle:{a.Id}:{(a.IsActive ? 0 : 1)}"));
                 row.Add(InlineKeyboardButton.WithCallbackData(S("admins_edit_user_btn"), $"adminsedit:{a.Id}"));
                 row.Add(InlineKeyboardButton.WithCallbackData(S("admins_delete_btn"), $"adminsdel:{a.Id}"));
             }
@@ -65,10 +65,11 @@ public sealed partial class AdminDispatcher
         await ShowAdminsMenuAsync(chatId);
     }
 
-    private async Task ToggleAdminAsync(long chatId, AdminConversation c, Guid adminId)
+    private async Task ToggleAdminAsync(long chatId, AdminConversation c, Guid adminId, bool makeActive)
     {
-        await api.PatchAsync<object>($"api/settings/admins/{adminId}/toggle",
-            new { }, actorTelegramId: chatId, isAdmin: true);
+        // The backend has no /toggle route — flip IsActive via the update endpoint.
+        await api.PatchAsync<object>($"api/settings/admins/{adminId}",
+            new { IsActive = makeActive }, actorTelegramId: chatId, isAdmin: true);
         await bot.SendMessage(chatId, S("admins_toggled_toast"));
         await ShowAdminsMenuAsync(chatId);
     }

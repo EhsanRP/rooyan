@@ -22,9 +22,6 @@ public class Broadcast : BaseEntity, ITenantScoped
     /// <summary>Message payload as composed (text + entities JSON).</summary>
     public string SourcePayloadJson { get; set; } = string.Empty;
 
-    /// <summary>Persisted copy of what the preview showed (audit parity).</summary>
-    public string? PreviewPayloadJson { get; set; }
-
     /// <summary>Aggregate job state.</summary>
     public BroadcastStatus Status { get; set; } = BroadcastStatus.Queued;
 
@@ -45,9 +42,6 @@ public class Broadcast : BaseEntity, ITenantScoped
 
     /// <summary>When all recipients were attempted.</summary>
     public DateTimeOffset? CompletedAt { get; set; }
-
-    /// <summary>Set when an admin cancelled before completion.</summary>
-    public DateTimeOffset? CancelledAt { get; set; }
 
     // Navigation ------------------------------------------------------------
 

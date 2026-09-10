@@ -355,9 +355,6 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("BotInstanceId")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTimeOffset?>("CancelledAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -375,9 +372,6 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("FailedCount")
                         .HasColumnType("integer");
-
-                    b.Property<string>("PreviewPayloadJson")
-                        .HasColumnType("text");
 
                     b.Property<int>("RecipientCount")
                         .HasColumnType("integer");
@@ -1063,17 +1057,11 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("Sha256")
-                        .HasColumnType("text");
-
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
-
-                    b.Property<string>("StorageObjectKey")
-                        .HasColumnType("text");
 
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uuid");

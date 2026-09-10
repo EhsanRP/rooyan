@@ -56,15 +56,6 @@ public sealed class AdminApi(HttpClient http, IConfigurationHolder config)
             return request;
         });
 
-    /// <summary>Downloads raw file bytes from the backend (e.g. receipt images).</summary>
-    public async Task<byte[]?> GetFileBytesAsync(string url, long actorTelegramId = 0, bool isAdmin = false)
-    {
-        var request = BuildRequest(HttpMethod.Get, url, actorTelegramId, isAdmin);
-        using var response = await http.SendAsync(request);
-        if (!response.IsSuccessStatusCode) return null;
-        return await response.Content.ReadAsByteArrayAsync();
-    }
-
     /// <summary>Gets the paired client bot username from the backend.</summary>
     public async Task<string?> GetClientBotUsernameAsync()
     {

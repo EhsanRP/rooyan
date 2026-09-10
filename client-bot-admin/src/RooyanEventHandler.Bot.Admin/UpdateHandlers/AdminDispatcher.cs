@@ -496,7 +496,7 @@ case AdminStep.EditEvtTime:
         await bot.SendMessage(chatId, S("admin_panel_title"),
             replyMarkup: new ReplyKeyboardMarkup([
                 [S("new_event_btn")],
-                [S("menu_events")],
+                [S("menu_events"), S("menu_overview")],
                 [S("disc_title"), S("menu_payment_history")],
                 [S("menu_payments"), S("menu_edits")],
                 [S("menu_broadcast"), S("menu_settings")]
@@ -512,6 +512,9 @@ case AdminStep.EditEvtTime:
                 break;
             case var t when t == S("menu_events"):
                 await ShowEventsAsync(chatId, 1);
+                break;
+            case var t when t == S("menu_overview"):
+                await ShowOverviewAsync(chatId);
                 break;
             case var t when t == S("menu_payments"):
                 await ShowPendingPaymentsAsync(chatId);
@@ -535,6 +538,30 @@ case AdminStep.EditEvtTime:
                 await ShowMainMenuAsync(chatId);
                 break;
         }
+    }
+
+    /// <summary>Overview dashboard: tenant aggregates from GET api/statistics.</summary>
+    private async Task ShowOverviewAsync(long chatId)
+    {
+        var stats = await api.GetAsync<RooyanEventHandler.Contracts.Statistics.StatisticsDto>(
+            "api/statistics", actorTelegramId: chatId, isAdmin: true);
+        if (stats is null)
+        {
+            await bot.SendMessage(chatId, S("api_error"));
+            return;
+        }
+
+        await bot.SendMessage(chatId, S("overview_body",
+            stats.TotalEvents,
+            stats.TotalRegistrations,
+            stats.AverageRegistrationsPerEvent,
+            Ui.FormatPrice(stats.TotalIncomeRial),
+            Ui.FormatPrice(stats.TotalRefundsRial),
+            Ui.FormatPrice(stats.NetIncomeRial),
+            stats.PublicDiscountUsage.TimesApplied,
+            Ui.FormatPrice(stats.PublicDiscountUsage.TotalDiscountedRial),
+            stats.PrivateDiscountUsage.TimesApplied,
+            Ui.FormatPrice(stats.PrivateDiscountUsage.TotalDiscountedRial)));
     }
 
     /// <summary>Starts the create-event wizard with its first prompt (fixes the dead button).</summary>
@@ -872,8 +899,12 @@ case AdminStep.EditEvtTime:
                 }
                 break;
             case var d when d.StartsWith("adminstoggle:"):
-                await ToggleAdminAsync(chatId, c, Guid.Parse(d[13..]));
+            {
+                var parts = d.Split(':');
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ToggleAdminAsync(chatId, c, Guid.Parse(parts[1]), parts[2] == "1");
                 break;
+            }
 
             // ---- Payment history (سوابق پرداخت) ----
             case var d when d.StartsWith("hist_ev:"):

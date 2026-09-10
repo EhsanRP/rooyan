@@ -96,7 +96,6 @@ public sealed class BroadcastHandlers(
             Type = request.Type,
             EventId = request.EventId,
             SourcePayloadJson = JsonSerializer.Serialize(new { request.Text }),
-            PreviewPayloadJson = JsonSerializer.Serialize(new { request.Text }),
             Status = BroadcastStatus.Queued,
             RecipientCount = recipients.Count,
             CreatedByAdminId = Guid.Parse(ctx.ActorId!)

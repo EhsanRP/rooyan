@@ -94,15 +94,6 @@ public sealed class PaymentsController(IMediator mediator) : ControllerBase
         => Ok(await mediator.Send(
             new RooyanEventHandler.Application.Features.Payments.ListPaymentReceiptsQuery(id), ct));
 
-    /// <summary>Download receipt file content by payment id and file index.</summary>
-    [HttpGet("{id:guid}/receipt-files/{fileIndex:int}")]
-    public async Task<IActionResult> ReceiptFile(Guid id, int fileIndex, CancellationToken ct)
-    {
-        var result = await mediator.Send(new RooyanEventHandler.Application.Features.Payments.GetReceiptFileContentQuery(id, fileIndex), ct);
-        if (result is null) return NotFound();
-        return File(result.Value.Content, result.Value.MimeType, result.Value.FileName);
-    }
-
     /// <summary>Payment history for an event participant (سوابق پرداخت).</summary>
     [HttpGet("history")]
     public async Task<IActionResult> History([FromQuery] Guid eventId, [FromQuery] Guid botUserId, CancellationToken ct)
