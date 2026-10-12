@@ -183,7 +183,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<PlanFeature>(b =>
         {
-            b.HasIndex(x => new { x.PlanId, x.FeatureKey }).IsUnique();
+            // Filtered: repair soft-deletes stale rows before re-inserting the
+            // same (PlanId, FeatureKey) pair — an unfiltered index would make
+            // that re-insert collide and crash the boot seeder in a restart loop.
+            b.HasIndex(x => new { x.PlanId, x.FeatureKey }).HasFilter("\"DeletedAt\" IS NULL").IsUnique();
             b.HasOne(x => x.Plan).WithMany(p => p.Features).HasForeignKey(x => x.PlanId);
         });
 

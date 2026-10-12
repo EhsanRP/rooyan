@@ -106,28 +106,77 @@ public sealed class DatabaseSeeder(
                 continue;
             }
 
-            var stale = plan.Features.ToList();
-            db.PlanFeatures.RemoveRange(stale);
-            plan.Features.Clear();
-
-            // Soft-delete pass FIRST: the filtered unique index (PlanId, FeatureKey)
-            // would collide if inserts landed in the same batch as the tombstones.
-            await db.SaveChangesAsync();
-
-            foreach (var key in FeatureKeys.Catalog)
+            // Repair must NEVER crash the host: a failing plan is logged and
+            // skipped so the API can still boot and serve traffic. The next
+            // boot retries the repair.
+            try
             {
-                plan.Features.Add(new PlanFeature
-                {
-                    PlanId = plan.Id,
-                    FeatureKey = key,
-                    IsEnabled = false,
-                    LimitValue = null
-                });
+                await RepairPlanAsync(plan);
             }
+            catch (DbUpdateConcurrencyException concurrency)
+            {
+                logger.LogWarning(concurrency,
+                    "Plan repair raced for '{Code}' — reloading and retrying once", plan.Code);
+                if (db is DbContext concrete)
+                {
+                    foreach (var entry in concrete.ChangeTracker.Entries().ToList())
+                    {
+                        entry.State = EntityState.Detached;
+                    }
+                }
 
-            await db.SaveChangesAsync();
+                var fresh = await db.Plans
+                    .Include(p => p.Features)
+                    .FirstOrDefaultAsync(p => p.Id == plan.Id);
+                if (fresh is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await RepairPlanAsync(fresh);
+                }
+                catch (Exception retryEx)
+                {
+                    logger.LogError(retryEx, "Plan repair retry failed for '{Code}' — skipped", plan.Code);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Plan repair failed for '{Code}' — skipped", plan.Code);
+            }
         }
         logger.LogInformation("Starter plans verified: {Codes} (all limitations inactive)", string.Join(", ", StarterCodes));
+    }
+
+    /// <summary>
+    /// Normalizes one starter plan back to the dormant catalog (full key set,
+    /// everything off). Soft-deletes stale rows first so the filtered unique
+    /// index (PlanId, FeatureKey) never collides with the re-inserts.
+    /// </summary>
+    private async Task RepairPlanAsync(Plan plan)
+    {
+        var stale = plan.Features.ToList();
+        db.PlanFeatures.RemoveRange(stale);
+        plan.Features.Clear();
+
+        // Soft-delete pass FIRST: inserts must land in a separate batch from
+        // the tombstones.
+        await db.SaveChangesAsync();
+
+        foreach (var key in FeatureKeys.Catalog)
+        {
+            plan.Features.Add(new PlanFeature
+            {
+                PlanId = plan.Id,
+                FeatureKey = key,
+                IsEnabled = false,
+                LimitValue = null
+            });
+        }
+
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Builds one dormant plan: full identical catalog, everything off.</summary>

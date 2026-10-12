@@ -1241,7 +1241,8 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PlanId", "FeatureKey")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
 
                     b.ToTable("PlanFeatures");
                 });
