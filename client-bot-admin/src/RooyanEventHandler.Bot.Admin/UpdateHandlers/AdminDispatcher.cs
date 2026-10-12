@@ -314,8 +314,94 @@ case AdminStep.EditEvtTime:
                 }
                 break;
 
-            case AdminStep.EvtGuideCount:
-                if (!int.TryParse(text.Trim(), out var gc) || gc is < 0 or > 10)
+            // ---- Create-event wizard text steps (spec §11.1) ----
+            case AdminStep.EvtName when text.Length > 0:
+                c.DraftName = text.Trim();
+                c.Step = AdminStep.EvtDesc;
+                await bot.SendMessage(chatId, S("wizard_desc"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtDesc when text.Length > 0:
+                c.DraftDesc = text;
+                try
+                {
+                    c.DraftDescEntitiesJson = message.Entities is { Length: > 0 }
+                        ? System.Text.Json.JsonSerializer.Serialize(message.Entities)
+                        : null;
+                }
+                catch
+                {
+                    c.DraftDescEntitiesJson = null;
+                }
+                c.Step = AdminStep.EvtCapacity;
+                await bot.SendMessage(chatId, S("wizard_capacity"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtCapacity:
+                if (text.Trim() is "00" or "۰۰")
+                {
+                    c.DraftCapacity = null;
+                }
+                else if (int.TryParse(text.Trim(), out var wizCap) && wizCap > 0)
+                {
+                    c.DraftCapacity = wizCap;
+                }
+                else
+                {
+                    await bot.SendMessage(chatId, S("wizard_capacity_bad"), replyMarkup: CancelKeyboard());
+                    return;
+                }
+                c.Step = AdminStep.EvtPrice;
+                await bot.SendMessage(chatId, S("wizard_price"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtPrice:
+                if (long.TryParse(text.Trim(), out var wizPrice) && wizPrice >= 0)
+                {
+                    c.DraftPrice = wizPrice;
+                }
+                else
+                {
+                    await bot.SendMessage(chatId, S("wizard_price_bad"), replyMarkup: CancelKeyboard());
+                    return;
+                }
+                c.Step = AdminStep.EvtDate;
+                await bot.SendMessage(chatId, S("wizard_date"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtDate when text.Length > 0:
+                c.DraftDate = text.Trim();
+                c.Step = AdminStep.EvtTime;
+                await bot.SendMessage(chatId, S("wizard_time"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtTime when text.Length > 0:
+                c.DraftTime = text.Trim();
+                c.Step = AdminStep.EvtLocation;
+                await bot.SendMessage(chatId, S("wizard_location"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtLocation when text.Length > 0:
+                c.DraftLocation = text.Trim();
+                c.Step = AdminStep.EvtPoster;
+                await bot.SendMessage(chatId, S("wizard_poster"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.EvtPoster:
+                // Text here means skip (photo is handled above); anything else re-prompts.
+                if (text.Trim() is "رد")
+                {
+                    c.DraftPosterAdminFileId = null;
+                    c.DraftPosterClientFileId = null;
+                    await AskGuideCountAsync(chatId, c);
+                }
+                else
+                {
+                    await bot.SendMessage(chatId, S("wizard_poster"), replyMarkup: CancelKeyboard());
+                }
+                break;
+
+            case AdminStep.EvtGuideCount:                if (!int.TryParse(text.Trim(), out var gc) || gc is < 0 or > 10)
                 {
                     await bot.SendMessage(chatId, S("wizard_guidecount_bad"));
                     return;
@@ -606,8 +692,18 @@ case AdminStep.EditEvtTime:
     {
         var c = conversations.For(chatId);
         c.Step = AdminStep.EvtName;
+        c.EditingEventIndex = -1;
+        c.DraftName = string.Empty;
+        c.DraftDesc = string.Empty;
+        c.DraftDescEntitiesJson = null;
+        c.DraftCapacity = null;
+        c.DraftPrice = 0;
+        c.DraftDate = string.Empty;
+        c.DraftTime = string.Empty;
+        c.DraftLocation = string.Empty;
         c.DraftPosterAdminFileId = null;
         c.DraftPosterClientFileId = null;
+        c.GuideCount = 0;
         c.Guides.Clear();
         await bot.SendMessage(chatId, S("wizard_name"), replyMarkup: CancelKeyboard());
     }
