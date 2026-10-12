@@ -47,16 +47,6 @@ public sealed class RegistrationsController(IMediator mediator) : ControllerBase
     [ProducesResponseType(typeof(InvoiceCreatedResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> Confirm([FromBody] ConfirmRegistrationCommand command, CancellationToken ct)
         => Ok(await mediator.Send(command, ct));
-
-    /// <summary>Requests a participant-list edit (one pending per registration).</summary>
-    /// <param name="command">New participant list.</param>
-    /// <param name="ct">Cancellation.</param>
-    [HttpPost("edit-request")]
-    public async Task<IActionResult> RequestEdit([FromBody] RequestRegistrationEditCommand command, CancellationToken ct)
-    {
-        await mediator.Send(command, ct);
-        return NoContent();
-    }
 }
 
 /// <summary>Payment review endpoints for admins of the tenant bot.</summary>
@@ -175,44 +165,6 @@ public sealed class ParticipantsController(IMediator mediator) : ControllerBase
         return NoContent();
     }
 }
-
-/// <summary>Edit-request review by admins (spec §9.2).</summary>
-[ApiController]
-[Route("api/registration-edit-requests")]
-[Authorize(Policy = "BotScope")]
-public sealed class RegistrationEditRequestsController(IMediator mediator) : ControllerBase
-{
-    /// <summary>Edit requests awaiting review (admin menu).</summary>
-    /// <param name="ct">Cancellation.</param>
-    [HttpGet("pending")]
-    [ProducesResponseType(typeof(IReadOnlyList<PendingEditRequestDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Pending(CancellationToken ct)
-        => Ok(await mediator.Send(new RooyanEventHandler.Application.Features.Admin.ListPendingEditRequestsQuery(), ct));
-
-    /// <summary>Approves an edit request — first valid approval wins.</summary>
-    /// <param name="id">Edit request id.</param>
-    /// <param name="ct">Cancellation.</param>
-    [HttpPost("{id:guid}/approve")]
-    public async Task<IActionResult> Approve(Guid id, CancellationToken ct)
-    {
-        await mediator.Send(new ApproveEditRequestCommand { EditRequestId = id }, ct);
-        return NoContent();
-    }
-
-    /// <summary>Rejects an edit request with a mandatory reason.</summary>
-    /// <param name="id">Edit request id.</param>
-    /// <param name="body">Rejection payload.</param>
-    /// <param name="ct">Cancellation.</param>
-    [HttpPost("{id:guid}/reject")]
-    public async Task<IActionResult> Reject(Guid id, [FromBody] RejectEditBody body, CancellationToken ct)
-    {
-        await mediator.Send(new RejectEditRequestCommand { EditRequestId = id, Reason = body.Reason }, ct);
-        return NoContent();
-    }
-}
-
-/// <summary>Reject body for edit requests.</summary>
-public sealed record RejectEditBody(string Reason);
 
 /// <summary>Discount CRUD for admins (spec §13).</summary>
 [ApiController]

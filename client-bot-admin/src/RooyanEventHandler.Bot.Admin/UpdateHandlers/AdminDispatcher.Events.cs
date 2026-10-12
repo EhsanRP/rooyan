@@ -116,7 +116,17 @@ public sealed partial class AdminDispatcher
             },
             new[]
             {
-                InlineKeyboardButton.WithCallbackData(S("edit_option_poster"), $"evedit_poster:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("edit_option_date"), $"evedit_date:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("edit_option_time"), $"evedit_time:{idx}")
+            },
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData(S("edit_option_location"), $"evedit_location:{idx}"),
+                InlineKeyboardButton.WithCallbackData(S("edit_option_poster"), $"evedit_poster:{idx}")
+            },
+            new[] { InlineKeyboardButton.WithCallbackData(S("edit_option_guides"), $"evguides:{idx}") },
+            new[]
+            {
                 InlineKeyboardButton.WithCallbackData(S("edit_option_delete"), $"evdelete:{idx}")
             },
             new[] { InlineKeyboardButton.WithCallbackData(S("edit_back_btn"), $"evm:{idx}") }
@@ -155,7 +165,7 @@ public sealed partial class AdminDispatcher
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
         c.Step = AdminStep.EditEvtName;
-        await bot.SendMessage(chatId, S("edit_name_prompt"), replyMarkup: CancelKeyboard());
+        await bot.SendMessage(chatId, S("edit_name_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditPriceAsync(long chatId, AdminConversation c, int idx)
@@ -163,7 +173,7 @@ public sealed partial class AdminDispatcher
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
         c.Step = AdminStep.EditEvtPrice;
-        await bot.SendMessage(chatId, S("edit_price_prompt"), replyMarkup: CancelKeyboard());
+        await bot.SendMessage(chatId, S("edit_price_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditCapacityAsync(long chatId, AdminConversation c, int idx)
@@ -171,7 +181,7 @@ public sealed partial class AdminDispatcher
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
         c.Step = AdminStep.EditEvtCapacity;
-        await bot.SendMessage(chatId, S("edit_capacity_prompt"), replyMarkup: CancelKeyboard());
+        await bot.SendMessage(chatId, S("edit_capacity_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditDescriptionAsync(long chatId, AdminConversation c, int idx)
@@ -179,7 +189,31 @@ public sealed partial class AdminDispatcher
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
         c.Step = AdminStep.EditEvtDesc;
-        await bot.SendMessage(chatId, S("edit_desc_prompt"), replyMarkup: CancelKeyboard());
+        await bot.SendMessage(chatId, S("edit_desc_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditDateAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EditEvtDate;
+        await bot.SendMessage(chatId, S("edit_date_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditTimeAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EditEvtTime;
+        await bot.SendMessage(chatId, S("edit_time_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
+    }
+
+    private async Task StartEditLocationAsync(long chatId, AdminConversation c, int idx)
+    {
+        if (idx < 0 || idx >= c.EventCache.Count) return;
+        c.EditingEventIndex = idx;
+        c.Step = AdminStep.EditEvtLocation;
+        await bot.SendMessage(chatId, S("edit_location_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
     }
 
     private async Task StartEditPosterAsync(long chatId, AdminConversation c, int idx)
@@ -187,7 +221,7 @@ public sealed partial class AdminDispatcher
         if (idx < 0 || idx >= c.EventCache.Count) return;
         c.EditingEventIndex = idx;
         c.Step = AdminStep.EditEvtPoster;
-        await bot.SendMessage(chatId, S("edit_poster_prompt"), replyMarkup: CancelKeyboard());
+        await bot.SendMessage(chatId, S("edit_poster_prompt", c.EventCache[idx].Name), replyMarkup: CancelKeyboard());
     }
 
     private async Task ConfirmDeleteEventAsync(long chatId, AdminConversation c, int idx)
@@ -213,6 +247,53 @@ public sealed partial class AdminDispatcher
         await bot.SendMessage(chatId, $"✅ رویداد «{e.Name}» حذف شد و دیگر نمایش داده نمی‌شود.");
         conversations.Clear(chatId);
         await ShowMainMenuAsync(chatId);
+    }
+
+    /// <summary>Applies a poster change with ONE patch and ONE menu return.</summary>
+    private async Task ApplyPosterEditAsync(long chatId, AdminConversation c)
+    {
+        if (c.EditingEventIndex < 0 || c.EditingEventIndex >= c.EventCache.Count)
+        {
+            return;
+        }
+
+        var e = c.EventCache[c.EditingEventIndex];
+        var patch = new Dictionary<string, object>();
+        if (!string.IsNullOrEmpty(c.DraftPosterAdminFileId))
+        {
+            patch["PosterAdminFileId"] = c.DraftPosterAdminFileId;
+        }
+        if (!string.IsNullOrEmpty(c.DraftPosterClientFileId))
+        {
+            patch["PosterClientFileId"] = c.DraftPosterClientFileId;
+        }
+
+        c.DraftPosterAdminFileId = null;
+        c.DraftPosterClientFileId = null;
+
+        if (patch.Count == 0)
+        {
+            await ShowEditMenuAsync(chatId, c.EditingEventIndex);
+            return;
+        }
+
+        try
+        {
+            await api.PatchAsync<object>($"api/events/{e.Id}", patch, actorTelegramId: chatId, isAdmin: true);
+            await bot.SendMessage(chatId, "✅ پوستر به‌روزرسانی شد.");
+        }
+        catch (AdminApiException apiEx)
+        {
+            logger.LogWarning(apiEx, "Failed to update event {EventId} poster", e.Id);
+            await bot.SendMessage(chatId, ApiErrorText(apiEx));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to update event {EventId} poster", e.Id);
+            await bot.SendMessage(chatId, $"❌ خطا در بروزرسانی: {ex.Message}");
+        }
+
+        await ShowEditMenuAsync(chatId, c.EditingEventIndex);
     }
 
     private async Task UpdateEventFieldAsync(long chatId, AdminConversation c, string field, object value)
@@ -257,7 +338,8 @@ public sealed partial class AdminDispatcher
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to update event {EventId} field {Field}", e.Id, field);
-            await bot.SendMessage(chatId, $"❌ خطا در بروزرسانی: {ex.Message}");
+            var text = ex is AdminApiException apiEx ? ApiErrorText(apiEx) : $"❌ خطا در بروزرسانی: {ex.Message}";
+            await bot.SendMessage(chatId, text);
         }
 
         // Return to edit menu after each field update

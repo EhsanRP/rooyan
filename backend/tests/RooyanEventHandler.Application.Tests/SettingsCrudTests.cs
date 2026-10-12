@@ -37,8 +37,18 @@ public sealed class SettingsCrudTests : IDisposable
 
         // Unlimited plan limits so CRUD flows pass unless the test asserts the cap.
         _limits = Substitute.For<IFeatureLimitService>();
-        _limits.WhenForAnyArgs(x => x.EnsureWithinLimitAsync(default, default, default))
-               .Do(_ => { });
+        _limits.EnsureWithinLimitAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        _limits.EnsureBotWritableAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        _limits.EnsureCanCreateEventAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        _limits.GetSubscriptionAccessAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(SubscriptionAccess.Active));
+        _limits.GetCurrentPeriodStartAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DateTimeOffset?>(null));
+        _limits.GetAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new FeatureLimit(false, null)));
     }
 
     [Fact]

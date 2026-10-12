@@ -14,7 +14,7 @@ namespace RooyanEventHandler.Infrastructure.Persistence;
 ///   DeletedAt == null; deletes issued through EF become row updates.
 /// - Timestamps: CreatedAt set on add, UpdatedAt refreshed on modify.
 /// - Concurrency: PostgreSQL system column xmin guards hot rows (Event,
-///   Reservation, Invoice, Payment, RegistrationEditRequest) so conflicting
+///   Reservation, Invoice, Payment) so conflicting
 ///   writes throw DbUpdateConcurrencyException instead of silently overwriting.
 /// - Schema shape mirrors spec §5 exactly; indexes/uniques follow spec §7.
 /// </remarks>
@@ -70,9 +70,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     /// <inheritdoc />
     public DbSet<RegistrationParticipant> RegistrationParticipants => Set<RegistrationParticipant>();
-
-    /// <inheritdoc />
-    public DbSet<RegistrationEditRequest> RegistrationEditRequests => Set<RegistrationEditRequest>();
 
     /// <inheritdoc />
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -264,13 +261,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<RegistrationParticipant>(b =>
         {
             b.HasIndex(x => new { x.RegistrationId, x.PersonId }).IsUnique();
-        });
-
-        modelBuilder.Entity<RegistrationEditRequest>(b =>
-        {
-            // First-valid-approval-wins relies on this rowversion guard.
-            b.Property<uint>("xmin").IsRowVersion();
-            b.HasIndex(x => new { x.RegistrationId, x.Status });
         });
 
         modelBuilder.Entity<Invoice>(b =>

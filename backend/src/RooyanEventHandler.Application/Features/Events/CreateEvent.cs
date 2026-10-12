@@ -103,11 +103,32 @@ public sealed class CreateEventHandler(
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
-        // Plan limits (spec §17): total and active event caps.
+        // Subscription gate (spec §18): grace blocks creation, expired blocks everything.
+        await features.EnsureCanCreateEventAsync(botId, ct);
+
+        // Plan limits (spec §17): total, per-period and active event caps.
         var totalEvents = await db.Events.CountAsync(e => e.BotInstanceId == botId, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxTotalEvents, totalEvents, ct);
+        var periodStart = await features.GetCurrentPeriodStartAsync(botId, ct);
+        if (periodStart is not null)
+        {
+            var periodEvents = await db.Events.CountAsync(
+                e => e.BotInstanceId == botId && e.CreatedAt >= periodStart.Value, ct);
+            await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxEventsPerPeriod, periodEvents, ct);
+        }
         var activeEvents = await db.Events.CountAsync(e => e.BotInstanceId == botId && e.Status == EventStatus.Active, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxActiveEvents, activeEvents, ct);
+
+        // Per-event participant ceiling (dormant unless the owner enables it).
+        var perEventCap = await features.GetAsync(botId, FeatureKeys.MaxParticipantsPerEvent, ct);
+        if (perEventCap.IsEnabled && perEventCap.LimitValue is { } perEventMax)
+        {
+            if (request.IsUnlimitedCapacity || (request.Capacity ?? 0) > perEventMax)
+            {
+                throw new BusinessRuleException("PlanLimitExceeded",
+                    $"Plan limit reached for '{FeatureKeys.MaxParticipantsPerEvent}' (max {perEventMax}).");
+            }
+        }
 
 var @event = new Domain.Entities.Event
         {

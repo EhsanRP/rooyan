@@ -77,6 +77,8 @@ public sealed class AddTenantAdminHandler(
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        await features.EnsureBotWritableAsync(botId, ct);
+
         var activeCount = await db.BotAdmins
             .CountAsync(a => a.BotInstanceId == botId && a.IsActive, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxAdmins, activeCount, ct);

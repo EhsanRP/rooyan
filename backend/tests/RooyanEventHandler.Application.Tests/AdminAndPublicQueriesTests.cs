@@ -12,7 +12,7 @@ namespace RooyanEventHandler.Application.Tests;
 
 /// <summary>
 /// Covers every admin/public query added for the bot panels:
-/// pending payments, pending edit requests, event participants paging,
+/// pending payments, event participants paging,
 /// the /api/admin/me probe, and public contact/channel/method listings.
 /// </summary>
 public sealed class AdminAndPublicQueriesTests : IDisposable
@@ -77,38 +77,50 @@ public sealed class AdminAndPublicQueriesTests : IDisposable
     }
 
     [Fact]
-    public async Task PendingEdits_ReturnsOnlyPendingRequests()
+    public async Task EventParticipants_OnePlusFive_ShowsAllSix_WithSingleMain()
     {
-        var user = NewUser("Ali", "Rezaei");
-        var registration = new Registration
+        var @event = NewEvent("Party6");
+        var user = NewUser("Host", "Six");
+        var reg = new Registration
         {
-            BotInstanceId = _clientBotId, EventId = Guid.NewGuid(),
-            BotUserId = user.Id, ParticipantCount = 1
+            BotInstanceId = _clientBotId, EventId = @event.Id,
+            BotUserId = user.Id, ParticipantCount = 6,
+            Status = RegistrationStatus.Confirmed
         };
 
-        _db.BotUsers.Add(user);
-        _db.Registrations.Add(registration);
-        _db.RegistrationEditRequests.AddRange(
-            new RegistrationEditRequest
+        for (var position = 0; position < 6; position++)
+        {
+            var person = new Person
             {
-                BotInstanceId = _clientBotId, RegistrationId = registration.Id,
-                RequestedByBotUserId = user.Id,
-                Status = RegistrationEditRequestStatus.Pending
-            },
-            new RegistrationEditRequest
+                BotInstanceId = _clientBotId,
+                FirstName = $"G{position}",
+                LastName = "Member",
+                PhoneNumberNormalized = $"09121111{position}"
+            };
+            _db.Persons.Add(person);
+            reg.Participants.Add(new RegistrationParticipant
             {
-                BotInstanceId = _clientBotId, RegistrationId = registration.Id,
-                RequestedByBotUserId = user.Id,
-                Status = RegistrationEditRequestStatus.Approved
+                PersonId = person.Id,
+                Position = position,
+                IsMain = position == 0
             });
+        }
+
+        _db.BotUsers.Add(user);
+        _db.Events.Add(@event);
+        _db.Registrations.Add(reg);
         await _db.SaveChangesAsync();
 
-        var result = await new ListPendingEditRequestsHandler(_db, _ctx)
-            .Handle(new ListPendingEditRequestsQuery(), CancellationToken.None);
+        var page = await new ListEventParticipantsHandler(_db, _ctx)
+            .Handle(new ListEventParticipantsQuery { EventId = @event.Id, Page = 1, PageSize = 10 },
+                CancellationToken.None);
 
-        var request = Assert.Single(result);
-        Assert.Equal(user.TelegramUserId, request.RequesterTelegramUserId);
-        Assert.Contains("Ali", request.RequesterName);
+        Assert.Equal(6, page.TotalCount); // main + 5 companions, every name listed
+        Assert.Equal(6, page.Items.Count);
+        Assert.Single(page.Items, p => p.IsMain);
+        Assert.Equal(
+            Enumerable.Range(0, 6).Select(i => $"G{i}"),
+            page.Items.OrderBy(p => p.FirstName).Select(p => p.FirstName));
     }
 
     [Fact]

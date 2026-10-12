@@ -88,17 +88,6 @@ public sealed class TenantIsolationTests : IDisposable
     }
 
     [Fact]
-    public async Task AdminA_CannotSee_AdminB_PendingEdits()
-    {
-        SeedTenantB_EditRequest();
-
-        var result = await new ListPendingEditRequestsHandler(_db, _ctxAdminA)
-            .Handle(new ListPendingEditRequestsQuery(), CancellationToken.None);
-
-        Assert.Empty(result);
-    }
-
-    [Fact]
     public async Task AdminA_CannotSee_AdminB_Participants()
     {
         var ev = SeedTenantB_EventWithParticipants();
@@ -195,17 +184,6 @@ public sealed class TenantIsolationTests : IDisposable
 
         var payment = Assert.Single(result);
         Assert.Equal(500_000L, payment.Amount);
-    }
-
-    [Fact]
-    public async Task AdminA_CanSee_ClientA_PendingEdits()
-    {
-        SeedTenantA_EditRequest();
-
-        var result = await new ListPendingEditRequestsHandler(_db, _ctxAdminA)
-            .Handle(new ListPendingEditRequestsQuery(), CancellationToken.None);
-
-        Assert.Single(result);
     }
 
     [Fact]
@@ -378,25 +356,6 @@ public sealed class TenantIsolationTests : IDisposable
         _db.SaveChanges();
     }
 
-    private void SeedTenantA_EditRequest()
-    {
-        var user = SeedTenantA_User();
-        var ev = SeedTenantA_Event();
-        var registration = new Registration
-        {
-            BotInstanceId = _clientA, EventId = ev.Id,
-            BotUserId = user.Id, ParticipantCount = 1
-        };
-        _db.Registrations.Add(registration);
-        _db.RegistrationEditRequests.Add(new RegistrationEditRequest
-        {
-            BotInstanceId = _clientA, RegistrationId = registration.Id,
-            RequestedByBotUserId = user.Id,
-            Status = RegistrationEditRequestStatus.Pending
-        });
-        _db.SaveChanges();
-    }
-
     private Domain.Entities.Event SeedTenantA_EventWithParticipants()
     {
         var ev = SeedTenantA_Event();
@@ -495,25 +454,6 @@ public sealed class TenantIsolationTests : IDisposable
             PersonId = person.Id, Position = 0, IsMain = true
         });
 
-        _db.SaveChanges();
-    }
-
-    private void SeedTenantB_EditRequest()
-    {
-        var user = SeedTenantB_User();
-        var ev = SeedTenantB_Event();
-        var registration = new Registration
-        {
-            BotInstanceId = _clientB, EventId = ev.Id,
-            BotUserId = user.Id, ParticipantCount = 1
-        };
-        _db.Registrations.Add(registration);
-        _db.RegistrationEditRequests.Add(new RegistrationEditRequest
-        {
-            BotInstanceId = _clientB, RegistrationId = registration.Id,
-            RequestedByBotUserId = user.Id,
-            Status = RegistrationEditRequestStatus.Pending
-        });
         _db.SaveChanges();
     }
 
@@ -616,5 +556,13 @@ public sealed class TenantIsolationTests : IDisposable
             => Task.CompletedTask;
         public Task<FeatureLimit> GetAsync(Guid botId, string key, CancellationToken ct)
             => Task.FromResult(new FeatureLimit(false, null));
+        public Task<DateTimeOffset?> GetCurrentPeriodStartAsync(Guid botId, CancellationToken ct)
+            => Task.FromResult<DateTimeOffset?>(null);
+        public Task<SubscriptionAccess> GetSubscriptionAccessAsync(Guid botId, CancellationToken ct)
+            => Task.FromResult(SubscriptionAccess.Active);
+        public Task EnsureCanCreateEventAsync(Guid botId, CancellationToken ct)
+            => Task.CompletedTask;
+        public Task EnsureBotWritableAsync(Guid botId, CancellationToken ct)
+            => Task.CompletedTask;
     }
 }

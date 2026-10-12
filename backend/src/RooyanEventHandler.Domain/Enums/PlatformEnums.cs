@@ -42,19 +42,6 @@ public enum SubscriptionStatus
     Disabled = 3
 }
 
-/// <summary>Whether an edit request on a registration is awaiting review (spec §9.2).</summary>
-public enum RegistrationEditRequestStatus
-{
-    /// <summary>Waiting for admin review.</summary>
-    Pending = 0,
-
-    /// <summary>Approved and applied.</summary>
-    Approved = 1,
-
-    /// <summary>Rejected; reason stored and delivered to requester.</summary>
-    Rejected = 2
-}
-
 /// <summary>Who performed an audited action (spec §5.8).</summary>
 public enum ActorType
 {

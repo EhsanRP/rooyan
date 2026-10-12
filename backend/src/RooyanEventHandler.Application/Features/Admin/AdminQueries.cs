@@ -83,36 +83,6 @@ public sealed class ListActivePaymentMethodsHandler(IAppDbContext db, ICurrentCo
     }
 }
 
-/// <summary>Edit requests awaiting review (spec §9.2).</summary>
-public sealed record ListPendingEditRequestsQuery : IQuery<List<PendingEditRequestDto>>, IAdminRequest;
-
-/// <summary>Returns pending edit requests with requester info, oldest first.</summary>
-public sealed class ListPendingEditRequestsHandler(IAppDbContext db, ICurrentContext ctx)
-    : IRequestHandler<ListPendingEditRequestsQuery, List<PendingEditRequestDto>>
-{
-    /// <inheritdoc />
-    public async Task<List<PendingEditRequestDto>> Handle(ListPendingEditRequestsQuery request, CancellationToken ct)
-    {
-        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
-        AdminGuard.EnsureBotAdmin(ctx);
-
-        var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
-
-        return await (from er in db.RegistrationEditRequests
-                      join u in db.BotUsers on er.RequestedByBotUserId equals u.Id
-                      where clientBotIds.Contains(er.BotInstanceId) && er.Status == RegistrationEditRequestStatus.Pending
-                      orderby er.CreatedAt
-                      select new PendingEditRequestDto(
-                          er.Id,
-                          er.RegistrationId,
-                          ((u.FirstName ?? "") + " " + (u.LastName ?? "")).Trim(),
-                          u.TelegramUserId,
-                          er.CreatedAt))
-            .Take(50)
-            .ToListAsync(ct);
-    }
-}
-
 /// <summary>Paginated participant list for one event (spec §14 GET /api/events/{id}/participants).</summary>
 public sealed record ListEventParticipantsQuery :
     PagedRequest,

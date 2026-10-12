@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RooyanEventHandler.Application.Abstractions;
+using RooyanEventHandler.Application.Common;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
 
@@ -28,6 +29,7 @@ public static class BackgroundJobsRegistration
         services.AddHostedService<EventReminderWorker>();
         services.AddHostedService<NotificationDeliveryWorker>();
         services.AddHostedService<BroadcastDeliveryWorker>();
+        services.AddHostedService<SubscriptionLifecycleWorker>();
         return services;
     }
 }
@@ -565,6 +567,105 @@ public sealed class BroadcastDeliveryWorker(IServiceScopeFactory scopes, ILogger
             catch (System.Text.Json.JsonException) { /* fall through to empty */ }
         }
         return string.Empty;
+    }
+}
+
+/// <summary>
+/// Subscription lifecycle worker (spec §18): transitions subscriptions
+/// Active → GracePeriod → Expired and deactivates bots whose grace ran out.
+/// Reads stay open in every state (existing data remains accessible);
+/// writes are gated by <c>IFeatureLimitService</c>. Sweeps every 5 minutes.
+/// Renewal (<c>CreateSubscriptionHandler</c>) reactivates the bot.
+/// </summary>
+public sealed class SubscriptionLifecycleWorker(IServiceScopeFactory scopes, ILogger<SubscriptionLifecycleWorker> logger)
+    : BackgroundService
+{
+    /// <inheritdoc />
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
+                var now = DateTimeOffset.UtcNow;
+                var changed = 0;
+                var expiredBotIds = new HashSet<Guid>();
+
+                // Active rows whose end date passed: enter grace when it remains,
+                // otherwise expire straight away.
+                var actives = await db.Subscriptions
+                    .Where(s => s.Status == SubscriptionStatus.Active && s.EndsAt <= now)
+                    .Take(200)
+                    .ToListAsync(ct);
+
+                foreach (var sub in actives)
+                {
+                    if (sub.GraceEndsAt > now)
+                    {
+                        sub.Status = SubscriptionStatus.GracePeriod;
+                        AuditWriter.Add(db, now, sub.BotInstanceId, ActorType.System, "worker",
+                            "Subscription.GracePeriod", "Subscription", sub.Id, success: true);
+                    }
+                    else
+                    {
+                        expiredBotIds.Add(sub.BotInstanceId);
+                        Expire(sub, db, now);
+                    }
+                    changed++;
+                }
+
+                // Grace rows whose grace ran out: expire + deactivate the bot.
+                var graces = await db.Subscriptions
+                    .Where(s => s.Status == SubscriptionStatus.GracePeriod && s.GraceEndsAt <= now)
+                    .Take(200)
+                    .ToListAsync(ct);
+
+                foreach (var sub in graces)
+                {
+                    expiredBotIds.Add(sub.BotInstanceId);
+                    Expire(sub, db, now);
+                    changed++;
+                }
+
+                // Expired bots are deactivated (writes blocked, reads stay open).
+                // Renewal reactivates them (CreateSubscriptionHandler).
+                if (expiredBotIds.Count > 0)
+                {
+                    var bots = await db.BotInstances
+                        .Where(b => expiredBotIds.Contains(b.Id) &&
+                                    b.Status != BotInstanceStatus.Deactivated &&
+                                    b.DeletedAt == null)
+                        .ToListAsync(ct);
+                    foreach (var bot in bots)
+                    {
+                        bot.Status = BotInstanceStatus.Deactivated;
+                        AuditWriter.Add(db, now, bot.Id, ActorType.System, "worker",
+                            "Bot.Deactivated", "BotInstance", bot.Id, success: true);
+                    }
+                }
+
+                if (changed > 0)
+                {
+                    await db.SaveChangesAsync(ct);
+                    logger.LogInformation("Subscription lifecycle sweep: {Count} transitions", changed);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Subscription lifecycle sweep failed");
+            }
+
+            await Task.Delay(TimeSpan.FromMinutes(5), ct);
+        }
+    }
+
+    private static void Expire(Subscription sub, IAppDbContext db, DateTimeOffset now)
+    {
+        sub.Status = SubscriptionStatus.Expired;
+        AuditWriter.Add(db, now, sub.BotInstanceId, ActorType.System, "worker",
+            "Subscription.Expired", "Subscription", sub.Id, success: true);
     }
 }
 

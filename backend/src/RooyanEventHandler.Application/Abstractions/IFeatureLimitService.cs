@@ -8,6 +8,21 @@ namespace RooyanEventHandler.Application.Abstractions;
 public readonly record struct FeatureLimit(bool IsEnabled, long? LimitValue);
 
 /// <summary>
+/// Write-access level derived from the tenant's subscription lifecycle (spec §18).
+/// </summary>
+public enum SubscriptionAccess
+{
+    /// <summary>Fully usable: inside the paid/trial window, or never subscribed (dormant compat).</summary>
+    Active,
+
+    /// <summary>End date passed but grace continues: reads allowed, new-event creation blocked.</summary>
+    GracePeriod,
+
+    /// <summary>No usable subscription (expired/disabled): writes blocked, reads stay open.</summary>
+    ExpiredOrNone
+}
+
+/// <summary>
 /// Central plan-limit checker (spec §17): feature checks live here, NOT scattered
 /// across controllers/handlers.
 /// </summary>
@@ -32,4 +47,25 @@ public interface IFeatureLimitService
     /// <param name="currentUsage">Current usage count.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task EnsureWithinLimitAsync(Guid botInstanceId, string featureKey, long currentUsage, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Start of the tenant's current usable subscription period, or null when
+    /// there is none (period-scoped quotas treat null as unrestricted).
+    /// </summary>
+    Task<DateTimeOffset?> GetCurrentPeriodStartAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>Resolves the tenant's subscription write-access level (spec §18).</summary>
+    Task<SubscriptionAccess> GetSubscriptionAccessAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Event-creation gate: grace throws <c>BusinessRuleException("SubscriptionGracePeriod")</c>,
+    /// expired/deactivated throws <c>BusinessRuleException("SubscriptionExpired")</c>
+    /// or <c>ForbiddenException("BotDeactivated")</c>.
+    /// </summary>
+    Task EnsureCanCreateEventAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// General write gate: expired/deactivated throws; grace passes through.
+    /// </summary>
+    Task EnsureBotWritableAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
 }

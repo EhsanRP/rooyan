@@ -63,9 +63,6 @@ public interface IAppDbContext
     /// <summary>Attendee lines per registration.</summary>
     DbSet<RegistrationParticipant> RegistrationParticipants { get; }
 
-    /// <summary>Edit requests.</summary>
-    DbSet<RegistrationEditRequest> RegistrationEditRequests { get; }
-
     /// <summary>Invoices.</summary>
     DbSet<Invoice> Invoices { get; }
 

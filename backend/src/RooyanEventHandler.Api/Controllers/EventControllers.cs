@@ -110,6 +110,44 @@ public sealed class EventsController(IMediator mediator) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Adds one guide section at the end of the event's guide list (max 10).</summary>
+    /// <param name="id">Event id.</param>
+    /// <param name="body">Title + body.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpPost("{id:guid}/guides")]
+    [ProducesResponseType(typeof(GuideSectionViewDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddGuide(Guid id, [FromBody] AddGuideBody body, CancellationToken ct)
+        => Ok(await mediator.Send(new AddEventGuideCommand
+        {
+            EventId = id, Title = body.Title, ContentText = body.ContentText
+        }, ct));
+
+    /// <summary>Edits a guide section's title and/or body.</summary>
+    /// <param name="id">Event id.</param>
+    /// <param name="guideId">Section id.</param>
+    /// <param name="body">New values (null = unchanged).</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpPatch("{id:guid}/guides/{guideId:guid}")]
+    public async Task<IActionResult> UpdateGuide(Guid id, Guid guideId, [FromBody] UpdateGuideBody body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateEventGuideCommand
+        {
+            EventId = id, GuideId = guideId, Title = body.Title, ContentText = body.ContentText
+        }, ct);
+        return NoContent();
+    }
+
+    /// <summary>Soft-deletes a guide section (hidden from users, kept for history).</summary>
+    /// <param name="id">Event id.</param>
+    /// <param name="guideId">Section id.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpDelete("{id:guid}/guides/{guideId:guid}")]
+    public async Task<IActionResult> DeleteGuide(Guid id, Guid guideId, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteEventGuideCommand(id, guideId), ct);
+        return NoContent();
+    }
+
     /// <summary>Uploads photo for client bot — admin bot sends bytes, backend forwards to client bot, returns client's file_id.</summary>
     [HttpPost("upload-photo-for-client-bot")]
     [ProducesResponseType(typeof(UploadPhotoForClientBotResponse), StatusCodes.Status200OK)]
@@ -149,4 +187,10 @@ public sealed class InvoicesController(IMediator mediator) : ControllerBase
 
 /// <summary>Request body of the cancel-event endpoint.</summary>
 public sealed record CancelEventBody(string? Reason);
+
+/// <summary>Request body for adding a guide section.</summary>
+public sealed record AddGuideBody(string Title, string ContentText);
+
+/// <summary>Request body for editing a guide section (null = unchanged).</summary>
+public sealed record UpdateGuideBody(string? Title, string? ContentText);
 

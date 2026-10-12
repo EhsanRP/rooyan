@@ -77,8 +77,18 @@ public sealed class CreateDiscountHandler(
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        await features.EnsureBotWritableAsync(botId, ct);
+
         var activeCount = await db.Discounts.CountAsync(d => d.BotInstanceId == botId && d.IsActive, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxActiveDiscounts, activeCount, ct);
+
+        // Per-scope caps (dormant unless the owner enables them).
+        var scopeKey = request.ScopeType == DiscountScopeType.Private
+            ? FeatureKeys.MaxPrivateDiscounts
+            : FeatureKeys.MaxPublicDiscounts;
+        var scopeCount = await db.Discounts.CountAsync(
+            d => d.BotInstanceId == botId && d.IsActive && d.ScopeType == request.ScopeType, ct);
+        await features.EnsureWithinLimitAsync(botId, scopeKey, scopeCount, ct);
 
         var code = request.Code.Trim().ToUpperInvariant();
         var exists = await db.Discounts

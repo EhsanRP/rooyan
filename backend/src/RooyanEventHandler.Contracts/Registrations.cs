@@ -34,9 +34,6 @@ public sealed record ApplyDiscountRequest(string Code);
 /// <summary>Confirms calculated amounts and creates Invoice + Reservation (capacity reserved).</summary>
 public sealed record ConfirmRegistrationRequest(Guid BotUserId);
 
-/// <summary>Requests a participant-list edit (spec §9.2). One pending request per registration.</summary>
-public sealed record RequestEditRequest(IReadOnlyList<ParticipantInputDto> NewParticipants);
-
 /// <summary>Created registration id and current amounts (response of the start step).</summary>
 public sealed record StartRegistrationResult(
     Guid RegistrationId,

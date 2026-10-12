@@ -94,7 +94,7 @@ public sealed partial class AdminDispatcher
         }
 
         var p = c.PartCache[idx];
-        c.RejectEditId = p.RegistrationParticipantId;
+        c.RemovalTargetId = p.RegistrationParticipantId;
 
         await bot.AnswerCallbackQuery(callback.Id);
         await bot.SendMessage(chatId, S("part_delete_confirm", p.FirstName, p.LastName),
@@ -108,7 +108,7 @@ public sealed partial class AdminDispatcher
     {
         var chatId = callback.Message!.Chat.Id;
         var c = conversations.For(chatId);
-        var rpId = c.RejectEditId;
+        var rpId = c.RemovalTargetId;
 
         var participant = c.PartCache.First(p => p.RegistrationParticipantId == rpId);
 

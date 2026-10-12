@@ -39,8 +39,7 @@ public enum AdminStep
 
     // ---- Edit-event wizard (separate from create) ----
     /// <summary>Edit: select field to change.</summary>
-    EditSelectField,
-    /// <summary>Edit: event name.</summary>
+    EditSelectField,    /// <summary>Edit: event name.</summary>
     EditEvtName,
     /// <summary>Edit: description.</summary>
     EditEvtDesc,
@@ -56,12 +55,18 @@ public enum AdminStep
     EditEvtLocation,
     /// <summary>Edit: poster photo or skip.</summary>
     EditEvtPoster,
+    /// <summary>Guide add: awaiting title.</summary>
+    GuideAddTitle,
+    /// <summary>Guide add: awaiting body.</summary>
+    GuideAddContent,
+    /// <summary>Guide edit: awaiting new title.</summary>
+    GuideEditTitle,
+    /// <summary>Guide edit: awaiting new body.</summary>
+    GuideEditContent,
 
     // ---- Reviews ----
     /// <summary>Awaiting rejection reason for a payment.</summary>
     PayRejectReason,
-    /// <summary>Awaiting rejection reason for an edit request.</summary>
-    EditRejectReason,
 
     // ---- Broadcasts (§11.4/§11.5) ----
     /// <summary>Awaiting broadcast text; target stored separately.</summary>
@@ -162,8 +167,8 @@ public sealed class AdminConversation
     /// <summary>Payment chosen for rejection.</summary>
     public Guid RejectPaymentId { get; set; }
 
-    /// <summary>Edit request chosen for rejection.</summary>
-    public Guid RejectEditId { get; set; }
+    /// <summary>Participant chosen for removal (registration-participant id).</summary>
+    public Guid RemovalTargetId { get; set; }
 
     // Broadcast -----------------------------------------------------------------
     /// <summary>Composed broadcast text.</summary>
@@ -208,6 +213,18 @@ public sealed class AdminConversation
     /// <summary>Index of event being edited in EventCache.</summary>
     public int EditingEventIndex { get; set; } = -1;
 
+    /// <summary>Index of the event whose guides are open (into EventCache).</summary>
+    public int GuideEventIdx { get; set; } = -1;
+
+    /// <summary>Guides cache for the open event (short callbacks).</summary>
+    public List<GuideSectionViewDto> GuideCache { get; set; } = [];
+
+    /// <summary>Index into GuideCache of the guide being viewed/edited.</summary>
+    public int EditingGuideIndex { get; set; } = -1;
+
+    /// <summary>Draft guide title captured during add flow.</summary>
+    public string DraftGuideTitle { get; set; } = string.Empty;
+
     /// <summary>Current edit step (1-5).</summary>
     public int EditStep { get; set; } = 0;
 
@@ -216,9 +233,6 @@ public sealed class AdminConversation
 
     /// <summary>Last pending-payments cache.</summary>
     public List<PendingPaymentDto> PayCache { get; set; } = [];
-
-    /// <summary>Last pending-edit-requests cache.</summary>
-    public List<PendingEditRequestDto> EditCache { get; set; } = [];
 
     /// <summary>Last participants cache for the open event.</summary>
     public List<EventParticipantDto> PartCache { get; set; } = [];

@@ -76,8 +76,24 @@ public sealed partial class AdminDispatcher(
         catch (AdminApiException ex)
         {
             logger.LogWarning(ex, "Backend rejected an admin update");
-            await bot.SendMessage(chatId.Value, S("api_error"));
+            await bot.SendMessage(chatId.Value, ApiErrorText(ex));
         }
+    }
+
+    /// <summary>Maps backend envelope codes to Persian admin messages (spec §14).</summary>
+    private static string ApiErrorText(AdminApiException ex)
+    {
+        var code = System.Text.RegularExpressions.Regex.Match(
+            ex.Message, "\"Code\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
+        return code switch
+        {
+            "PlanLimitExceeded" => S("err_plan_limit"),
+            "SubscriptionGracePeriod" => S("err_subscription_grace"),
+            "SubscriptionExpired" => S("err_subscription_expired"),
+            "BotDeactivated" => S("err_bot_deactivated"),
+            "CapacityBelowConfirmed" => S("err_capacity_below"),
+            _ => S("api_error")
+        };
     }
 
     // ---- Messages ---------------------------------------------------------------------
@@ -138,18 +154,11 @@ public sealed partial class AdminDispatcher(
             // intermediate forward is deleted (backend removes its own carrier
             // right after capturing the file_id).
 
-            // For edit mode: update and return to manage view
+            // For edit mode: single combined PATCH + single menu return
+            // (UpdateEventFieldAsync would send one menu per field).
             if (c.EditingEventIndex >= 0)
             {
-                if (!string.IsNullOrEmpty(c.DraftPosterAdminFileId))
-                    await UpdateEventFieldAsync(chatId, c, "PosterAdminFileId", c.DraftPosterAdminFileId);
-                if (!string.IsNullOrEmpty(c.DraftPosterClientFileId))
-                    await UpdateEventFieldAsync(chatId, c, "PosterClientFileId", c.DraftPosterClientFileId);
-                c.DraftPosterAdminFileId = null;
-                c.DraftPosterClientFileId = null;
-                
-                // Return to edit menu after poster update
-                await ShowEditMenuAsync(chatId, c.EditingEventIndex);
+                await ApplyPosterEditAsync(chatId, c);
                 return;
             }
 
@@ -193,16 +202,8 @@ public sealed partial class AdminDispatcher(
             // intermediate forward is deleted (backend removes its own carrier
             // right after capturing the file_id).
 
-            // Update and return to edit menu
-            if (!string.IsNullOrEmpty(c.DraftPosterAdminFileId))
-                await UpdateEventFieldAsync(chatId, c, "PosterAdminFileId", c.DraftPosterAdminFileId);
-            if (!string.IsNullOrEmpty(c.DraftPosterClientFileId))
-                await UpdateEventFieldAsync(chatId, c, "PosterClientFileId", c.DraftPosterClientFileId);
-            c.DraftPosterAdminFileId = null;
-            c.DraftPosterClientFileId = null;
-            
-            // Return to edit menu after poster update
-            await ShowEditMenuAsync(chatId, c.EditingEventIndex);
+            // Single combined PATCH + single menu return (see above).
+            await ApplyPosterEditAsync(chatId, c);
             return;
         }
 
@@ -266,6 +267,53 @@ case AdminStep.EditEvtTime:
                 }
                 break;
 
+            case AdminStep.GuideAddTitle when text.Length > 0:
+                c.DraftGuideTitle = text.Trim();
+                c.Step = AdminStep.GuideAddContent;
+                await bot.SendMessage(chatId, S("guide_add_content_prompt"), replyMarkup: CancelKeyboard());
+                break;
+
+            case AdminStep.GuideAddContent when text.Length > 0:
+                {
+                    var evId = c.EventCache[c.GuideEventIdx].Id;
+                    await api.PostAsync<object>($"api/events/{evId}/guides",
+                        new { Title = c.DraftGuideTitle, ContentText = text },
+                        actorTelegramId: chatId, isAdmin: true);
+                    c.DraftGuideTitle = string.Empty;
+                    c.Step = AdminStep.None;
+                    await bot.SendMessage(chatId, S("guide_added"));
+                    await ShowGuidesAsync(chatId, c.GuideEventIdx);
+                }
+                break;
+
+            case AdminStep.GuideEditTitle when text.Length > 0:
+                {
+                    var evId = c.EventCache[c.GuideEventIdx].Id;
+                    var guideId = c.GuideCache[c.EditingGuideIndex].Id;
+                    await api.PatchAsync<object>($"api/events/{evId}/guides/{guideId}",
+                        new { Title = text.Trim() },
+                        actorTelegramId: chatId, isAdmin: true);
+                    c.Step = AdminStep.None;
+                    await bot.SendMessage(chatId, S("guide_updated"));
+                    await RefreshGuidesAsync(chatId, c);
+                    await ShowGuideDetailAsync(chatId, c.EditingGuideIndex);
+                }
+                break;
+
+            case AdminStep.GuideEditContent when text.Length > 0:
+                {
+                    var evId = c.EventCache[c.GuideEventIdx].Id;
+                    var guideId = c.GuideCache[c.EditingGuideIndex].Id;
+                    await api.PatchAsync<object>($"api/events/{evId}/guides/{guideId}",
+                        new { ContentText = text },
+                        actorTelegramId: chatId, isAdmin: true);
+                    c.Step = AdminStep.None;
+                    await bot.SendMessage(chatId, S("guide_updated"));
+                    await RefreshGuidesAsync(chatId, c);
+                    await ShowGuideDetailAsync(chatId, c.EditingGuideIndex);
+                }
+                break;
+
             case AdminStep.EvtGuideCount:
                 if (!int.TryParse(text.Trim(), out var gc) || gc is < 0 or > 10)
                 {
@@ -310,14 +358,6 @@ case AdminStep.EditEvtTime:
                     new { Reason = text }, actorTelegramId: chatId, isAdmin: true);
                 conversations.Clear(chatId);
                 await bot.SendMessage(chatId, S("pay_rejected_done"));
-                await ShowMainMenuAsync(chatId);
-                break;
-
-            case AdminStep.EditRejectReason:
-                await api.PostAsync<object>($"api/registration-edit-requests/{c.RejectEditId}/reject",
-                    new { Reason = text }, actorTelegramId: chatId, isAdmin: true);
-                conversations.Clear(chatId);
-                await bot.SendMessage(chatId, S("edit_approved_done").Replace("تأیید", "رد"));
                 await ShowMainMenuAsync(chatId);
                 break;
 
@@ -498,7 +538,7 @@ case AdminStep.EditEvtTime:
                 [S("new_event_btn")],
                 [S("menu_events"), S("menu_overview")],
                 [S("disc_title"), S("menu_payment_history")],
-                [S("menu_payments"), S("menu_edits")],
+                [S("menu_payments")],
                 [S("menu_broadcast"), S("menu_settings")]
             ]) { ResizeKeyboard = true });
     }
@@ -518,9 +558,6 @@ case AdminStep.EditEvtTime:
                 break;
             case var t when t == S("menu_payments"):
                 await ShowPendingPaymentsAsync(chatId);
-                break;
-            case var t when t == S("menu_edits"):
-                await ShowPendingEditsAsync(chatId);
                 break;
             case var t when t == S("menu_broadcast"):
                 await BeginBroadcastAsync(chatId, type: 0, Guid.Empty);
@@ -683,9 +720,82 @@ case AdminStep.EditEvtTime:
                 await StartEditDescriptionAsync(chatId, c, int.Parse(d[12..]));
                 break;
 
+            case var d when d.StartsWith("evedit_date:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditDateAsync(chatId, c, int.Parse(d[12..]));
+                break;
+
+            case var d when d.StartsWith("evedit_time:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditTimeAsync(chatId, c, int.Parse(d[12..]));
+                break;
+
+            case var d when d.StartsWith("evedit_location:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartEditLocationAsync(chatId, c, int.Parse(d[16..]));
+                break;
+
             case var d when d.StartsWith("evedit_poster:"):
                 await bot.AnswerCallbackQuery(callback.Id);
                 await StartEditPosterAsync(chatId, c, int.Parse(d[14..]));
+                break;
+
+            case var d when d.StartsWith("evguides:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowGuidesAsync(chatId, int.Parse(d[9..]));
+                break;
+
+            case var d when d.StartsWith("evguidetitle:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartGuideEditTitleAsync(chatId, c, int.Parse(d[13..]));
+                break;
+
+            case var d when d.StartsWith("evguidecontent:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartGuideEditContentAsync(chatId, c, int.Parse(d[15..]));
+                break;
+
+            case var d when d.StartsWith("evguidedel_yes:"):
+                await bot.AnswerCallbackQuery(callback.Id, S("done_toast"));
+                {
+                    var gi = int.Parse(d[15..]);
+                    var evId = c.EventCache[c.GuideEventIdx].Id;
+                    var guideId = c.GuideCache[gi].Id;
+                    await api.DeleteAsync($"api/events/{evId}/guides/{guideId}",
+                        actorTelegramId: chatId, isAdmin: true);
+                    await bot.SendMessage(chatId, S("guide_deleted"));
+                    await ShowGuidesAsync(chatId, c.GuideEventIdx);
+                }
+                break;
+
+            case var d when d.StartsWith("evguidedel_no:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowGuideDetailAsync(chatId, int.Parse(d[14..]));
+                break;
+
+            case var d when d.StartsWith("evguidedel:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ConfirmDeleteGuideAsync(chatId, c, int.Parse(d[11..]));
+                break;
+
+            case var d when d.StartsWith("evguide:"):
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowGuideDetailAsync(chatId, int.Parse(d[8..]));
+                break;
+
+            case "evguideadd":
+                await bot.AnswerCallbackQuery(callback.Id);
+                await StartGuideAddAsync(chatId, c);
+                break;
+
+            case "evguidesback":
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowGuidesAsync(chatId, c.GuideEventIdx);
+                break;
+
+            case "evguidesbacklist":
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowGuidesAsync(chatId, c.GuideEventIdx);
                 break;
 
             case var d when d.StartsWith("evdelete:"):
@@ -739,24 +849,6 @@ case AdminStep.EditEvtTime:
                     c.RejectPaymentId = c.PayCache[idx].PaymentId;
                     c.Step = AdminStep.PayRejectReason;
                     await bot.SendMessage(chatId, S("pay_reject_reason"), replyMarkup: CancelKeyboard());
-                }
-                break;
-
-            case var d when d.StartsWith("edok:"):
-                await bot.AnswerCallbackQuery(callback.Id, S("done_toast"));
-                await api.PostAsync<object>(
-                    $"api/registration-edit-requests/{c.EditCache[int.Parse(d[5..])].EditRequestId}/approve",
-                    new { }, actorTelegramId: chatId, isAdmin: true);
-                await bot.SendMessage(chatId, S("edit_approved_done"));
-                break;
-
-            case var d when d.StartsWith("edrej:"):
-                await bot.AnswerCallbackQuery(callback.Id);
-                {
-                    var idx = int.Parse(d[6..]);
-                    c.RejectEditId = c.EditCache[idx].EditRequestId;
-                    c.Step = AdminStep.EditRejectReason;
-                    await bot.SendMessage(chatId, S("edit_reject_reason"), replyMarkup: CancelKeyboard());
                 }
                 break;
 
@@ -927,33 +1019,6 @@ case AdminStep.EditEvtTime:
                 await ShowParticipantPaymentsAsync(chatId, int.Parse(parts[1]), int.Parse(parts[2]));
                 break;
             }
-        }
-    }
-
-    // ---- Edit-request review -----------------------------------------------------------------
-
-    private async Task ShowPendingEditsAsync(long chatId)
-    {
-        var pending = await api.GetAsync<List<PendingEditRequestDto>>("api/registration-edit-requests/pending",
-            actorTelegramId: chatId, isAdmin: true) ?? [];
-
-        var c = conversations.For(chatId);
-        c.EditCache = pending;
-
-        if (pending.Count == 0)
-        {
-            await bot.SendMessage(chatId, S("edits_none"));
-            return;
-        }
-
-        foreach (var (er, i) in pending.Select((er, i) => (er, i)))
-        {
-            await bot.SendMessage(chatId,
-                S("edit_item", i + 1, er.RequesterName, er.CreatedAt),
-                replyMarkup: new InlineKeyboardMarkup([
-                    [InlineKeyboardButton.WithCallbackData(S("edit_approve_btn"), $"edok:{i}"),
-                     InlineKeyboardButton.WithCallbackData(S("edit_reject_btn"), $"edrej:{i}")]
-                ]));
         }
     }
 }

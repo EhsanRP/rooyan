@@ -19,14 +19,6 @@ public sealed record PendingPaymentDto(
     DateTimeOffset SubmittedAt,
     int ReceiptFileCount);
 
-/// <summary>An edit request awaiting admin decision (spec §9.2).</summary>
-public sealed record PendingEditRequestDto(
-    Guid EditRequestId,
-    Guid RegistrationId,
-    string RequesterName,
-    long RequesterTelegramUserId,
-    DateTimeOffset CreatedAt);
-
 /// <summary>One participant row on an event's list (spec §11.3).</summary>
 public sealed record EventParticipantDto(
     Guid RegistrationParticipantId,

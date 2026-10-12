@@ -234,6 +234,8 @@ public sealed class CreatePaymentMethodHandler(
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        await features.EnsureBotWritableAsync(botId, ct);
+
         var activeCount = await db.PaymentMethods.CountAsync(m => m.BotInstanceId == botId && m.IsActive, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxPaymentMethods, activeCount, ct);
 

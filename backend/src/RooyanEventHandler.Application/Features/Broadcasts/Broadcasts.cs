@@ -75,6 +75,8 @@ public sealed class BroadcastHandlers(
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
 
+        await features.EnsureBotWritableAsync(botId, ct);
+
         var recipients = await ResolveRecipientsAsync(request.Type, request.EventId, ct);
 
         // Plan capability LOCKS (spec §17, owner decision): a limitation only

@@ -441,9 +441,22 @@ public sealed class UpdateDispatcher(
         catch (Exception ex)
         {
             logger.LogError(ex, "CalculateAsync failed for chatId={ChatId}", chatId);
-            await bot.SendMessage(chatId, "❌ خطا در محاسبه ثبت‌نام. لطفاً دوباره تلاش کنید.");
+            var text = ex is BackendApiException apiEx ? RegistrationErrorText(apiEx) : S("reg_failed");
+            await bot.SendMessage(chatId, text);
             conversations.Clear(chatId);
         }
+    }
+
+    /// <summary>Maps backend envelope codes to Persian user messages.</summary>
+    private static string RegistrationErrorText(BackendApiException ex)
+    {
+        var code = Regex.Match(ex.Message, "\"Code\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
+        return code switch
+        {
+            "PlanLimitExceeded" => S("err_plan_limit"),
+            "SubscriptionExpired" or "BotDeactivated" => S("err_service_expired"),
+            _ => S("reg_failed")
+        };
     }
 
     private async Task ConfirmAsync(CallbackQuery callback)

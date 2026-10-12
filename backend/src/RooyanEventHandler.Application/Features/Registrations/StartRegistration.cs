@@ -67,6 +67,9 @@ public sealed class StartRegistrationHandler(
     {
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
 
+        // Expired/deactivated bots are read-only (spec §18).
+        await features.EnsureBotWritableAsync(botId, ct);
+
         // Resolve the effective BotInstanceId for client bots (events stored under admin bot).
         var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
 
@@ -88,6 +91,37 @@ public sealed class StartRegistrationHandler(
 
         // Per-registration cap from the plan (spec §17).
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxParticipantsPerRegistration, requested - 1, ct);
+
+        // Period slot quota: confirmed participant slots inside the current
+        // subscription window (slot-based, so sharing one phone gives no discount).
+        var periodStart = await features.GetCurrentPeriodStartAsync(botId, ct);
+        if (periodStart is not null)
+        {
+            var periodSlots = await db.Registrations
+                .Where(r => r.BotInstanceId == botId &&
+                            r.Status == RegistrationStatus.Confirmed &&
+                            r.CreatedAt >= periodStart.Value)
+                .SumAsync(r => (int?)r.ParticipantCount, ct) ?? 0;
+            await features.EnsureWithinLimitAsync(
+                botId, FeatureKeys.MaxTotalParticipants, periodSlots + requested - 1, ct);
+        }
+
+        // Per-event participant ceiling (dormant unless the owner enables it).
+        // Counted in slots on final (confirmed) registrations of this event.
+        var perEventCap = await features.GetAsync(botId, FeatureKeys.MaxParticipantsPerEvent, ct);
+        if (perEventCap.IsEnabled && perEventCap.LimitValue is { } perEventMax)
+        {
+            var eventSlots = await db.RegistrationParticipants
+                .Where(rp => rp.Registration.EventId == @event.Id &&
+                             rp.Registration.Status == RegistrationStatus.Confirmed &&
+                             rp.DeletedAt == null)
+                .CountAsync(ct);
+            if (eventSlots + requested > perEventMax)
+            {
+                throw new BusinessRuleException("PlanLimitExceeded",
+                    $"Plan limit reached for '{FeatureKeys.MaxParticipantsPerEvent}' (max {perEventMax}).");
+            }
+        }
 
         // Capacity decision — pure rule, transactional safety via command transaction.
         var confirmed = await db.Registrations
