@@ -24,6 +24,20 @@ public sealed class UiTests
     [InlineData(250000, "250,000")]
     public void FormatPrice_Groups_Thousands(long rial, string expected)
         => Assert.Equal(expected, Ui.FormatPrice(rial));
+
+    [Theory]
+    [InlineData("نگار عمرانی", "نگار", "عمرانی")]
+    [InlineData("نگار عمرانی خو", "نگار عمرانی", "خو")]
+    [InlineData("  احسان   رستمی‌پور  ", "احسان", "رستمی‌پور")]
+    public void SplitFullName_Splits_Last_Token_As_LastName(string input, string first, string last)
+        => Assert.Equal((first, last), Ui.SplitFullName(input));
+
+    [Theory]
+    [InlineData("نگار")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void SplitFullName_Single_Token_Has_No_LastName(string input)
+        => Assert.Null(Ui.SplitFullName(input).Last);
 }
 
 /// <summary>Conversation store lifecycle (spec §9.1 cancel semantics rely on Clear).</summary>

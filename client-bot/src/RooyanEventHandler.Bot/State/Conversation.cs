@@ -130,4 +130,20 @@ public static class Ui
 
     /// <summary>Formats Rial amounts with thousand separators.</summary>
     public static string FormatPrice(long rial) => rial.ToString("N0");
+
+    /// <summary>
+    /// Splits a single-line "first... last" full name: the last whitespace-separated
+    /// token is the last name, everything before it is the first name.
+    /// Returns a null last name when there is only one token.
+    /// </summary>
+    public static (string First, string? Last) SplitFullName(string text)
+    {
+        var parts = text.Split([' ', '　', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => (string.Empty, null),
+            1 => (parts[0], null),
+            _ => (string.Join(' ', parts[..^1]), parts[^1])
+        };
+    }
 }
