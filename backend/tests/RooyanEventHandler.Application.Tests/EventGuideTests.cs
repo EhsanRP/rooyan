@@ -23,6 +23,8 @@ public sealed class EventGuideTests : IDisposable
     private readonly IDateTime _clock = Substitute.For<IDateTime>();
     private readonly IFeatureLimitService _limits;
 
+    private static PlanEnforcementOptions LimitsOn => new() { EnforcementEnabled = true };
+
     public EventGuideTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -34,7 +36,7 @@ public sealed class EventGuideTests : IDisposable
         _ctx.ActorType.Returns(ActorType.BotAdmin);
         _ctx.ActorId.Returns(Guid.NewGuid().ToString());
         _clock.UtcNow.Returns(DateTimeOffset.UtcNow);
-        _limits = new FeatureLimitService(_db);
+        _limits = new FeatureLimitService(_db, LimitsOn);
     }
 
     [Fact]

@@ -110,3 +110,7 @@ public sealed class UpsertSubscriptionRequest
     /// <summary>Optional custom start (defaults to now).</summary>
     public DateTimeOffset? StartsAt { get; set; }
 }
+
+/// <summary>Write-status probe result: the code gates would throw, or null when allowed.</summary>
+/// <param name="BlockCode">Null when allowed; otherwise BotDeactivated / SubscriptionExpired / SubscriptionGracePeriod.</param>
+public sealed record BotWriteStatusDto(string? BlockCode);

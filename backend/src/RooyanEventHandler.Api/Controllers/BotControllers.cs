@@ -11,6 +11,7 @@ using RooyanEventHandler.Application.Features.Settings;
 using RooyanEventHandler.Application.Features.Statistics;
 using RooyanEventHandler.Contracts.Admin;
 using RooyanEventHandler.Contracts.Common;
+using RooyanEventHandler.Contracts.Platform;
 using RooyanEventHandler.Contracts.Public;
 using RooyanEventHandler.Contracts.Registrations;
 using RooyanEventHandler.Contracts.Settings;
@@ -321,6 +322,14 @@ public sealed class BotInfoController(IMediator mediator) : ControllerBase
         var result = await mediator.Send(new GetClientBotQuery(), ct);
         return result is null ? NoContent() : Ok(result);
     }
+
+    /// <summary>Write-status probe: the code write gates would throw, or null when allowed.</summary>
+    /// <param name="forCreate">True when the upcoming operation creates an event.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpGet("me/write-status")]
+    [ProducesResponseType(typeof(BotWriteStatusDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetWriteStatus([FromQuery] bool forCreate = false, CancellationToken ct = default)
+        => Ok(await mediator.Send(new GetBotWriteStatusQuery(forCreate), ct));
 }
 
 

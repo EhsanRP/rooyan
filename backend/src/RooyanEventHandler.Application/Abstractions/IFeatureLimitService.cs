@@ -68,4 +68,13 @@ public interface IFeatureLimitService
     /// General write gate: expired/deactivated throws; grace passes through.
     /// </summary>
     Task EnsureBotWritableAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Proactive status probe for bots: returns the code the gates <i>would</i>
+    /// throw (<c>BotDeactivated</c> / <c>SubscriptionExpired</c> /
+    /// <c>SubscriptionGracePeriod</c> when <paramref name="forCreate"/>),
+    /// or null when the operation is allowed. Always null while enforcement
+    /// is disabled.
+    /// </summary>
+    Task<string?> GetWriteBlockCodeAsync(Guid botInstanceId, bool forCreate, CancellationToken cancellationToken = default);
 }

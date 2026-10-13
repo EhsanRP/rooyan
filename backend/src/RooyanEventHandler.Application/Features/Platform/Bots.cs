@@ -12,6 +12,24 @@ namespace RooyanEventHandler.Application.Features.Platform;
 
 // ─── Shared ───────────────────────────────────────────────────────────────
 
+/// <summary>Proactive write-status probe for bots (pre-request prompts).</summary>
+/// <param name="ForCreate">True when the upcoming operation creates an event (grace blocks it).</param>
+public sealed record GetBotWriteStatusQuery(bool ForCreate) : IQuery<BotWriteStatusDto>, IAdminRequest;
+
+/// <summary>Returns the code gates would throw, or null when allowed.</summary>
+public sealed class GetBotWriteStatusHandler(
+    ICurrentContext ctx,
+    IFeatureLimitService features) : IRequestHandler<GetBotWriteStatusQuery, BotWriteStatusDto>
+{
+    /// <inheritdoc />
+    public async Task<BotWriteStatusDto> Handle(GetBotWriteStatusQuery request, CancellationToken ct)
+    {
+        var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
+        AdminGuard.EnsureBotAdmin(ctx);
+        return new BotWriteStatusDto(await features.GetWriteBlockCodeAsync(botId, request.ForCreate, ct));
+    }
+}
+
 /// <summary>Provisioning result including one-time credential pair for the deployed bot process.</summary>
 public sealed record ProvisionBotResult(
     Guid BotInstanceId,

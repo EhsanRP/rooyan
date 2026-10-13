@@ -14,7 +14,7 @@ namespace RooyanEventHandler.Infrastructure.Limits;
 /// state, writes are gated via <c>EnsureCanCreateEventAsync</c> /
 /// <c>EnsureBotWritableAsync</c>.
 /// </summary>
-public sealed class FeatureLimitService(IAppDbContext db) : IFeatureLimitService
+public sealed class FeatureLimitService(IAppDbContext db, PlanEnforcementOptions enforcement) : IFeatureLimitService
 {
     /// <inheritdoc />
     public async Task<FeatureLimit> GetAsync(Guid botInstanceId, string featureKey, CancellationToken cancellationToken = default)
@@ -92,6 +92,12 @@ public sealed class FeatureLimitService(IAppDbContext db) : IFeatureLimitService
     /// <inheritdoc />
     public async Task EnsureCanCreateEventAsync(Guid botInstanceId, CancellationToken cancellationToken = default)
     {
+        // Master switch OFF = exactly the old behavior (no gating at all).
+        if (!enforcement.EnforcementEnabled)
+        {
+            return;
+        }
+
         await EnsureBotWritableAsync(botInstanceId, cancellationToken);
 
         if (await GetSubscriptionAccessAsync(botInstanceId, cancellationToken) == SubscriptionAccess.GracePeriod)
@@ -104,23 +110,53 @@ public sealed class FeatureLimitService(IAppDbContext db) : IFeatureLimitService
     /// <inheritdoc />
     public async Task EnsureBotWritableAsync(Guid botInstanceId, CancellationToken cancellationToken = default)
     {
+        // Master switch OFF = exactly the old behavior (no gating at all).
+        if (!enforcement.EnforcementEnabled)
+        {
+            return;
+        }
+
+        var code = await GetWriteBlockCodeAsync(botInstanceId, forCreate: false, cancellationToken);
+        if (code is not null)
+        {
+            throw new BusinessRuleException(code, WriteBlockMessage(code));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetWriteBlockCodeAsync(Guid botInstanceId, bool forCreate, CancellationToken cancellationToken = default)
+    {
+        if (!enforcement.EnforcementEnabled)
+        {
+            return null;
+        }
+
         var bot = await db.BotInstances
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.Id == botInstanceId && b.DeletedAt == null, cancellationToken);
 
         if (bot is not null && bot.Status == BotInstanceStatus.Deactivated)
         {
-            throw new BusinessRuleException("BotDeactivated",
-                "This bot is deactivated. Renew the subscription to reactivate it.");
+            return "BotDeactivated";
         }
 
-        if (await GetSubscriptionAccessAsync(botInstanceId, cancellationToken) == SubscriptionAccess.ExpiredOrNone &&
-            await db.Subscriptions.AnyAsync(s => s.BotInstanceId == botInstanceId, cancellationToken))
+        var access = await GetSubscriptionAccessAsync(botInstanceId, cancellationToken);
+        return access switch
         {
-            throw new BusinessRuleException("SubscriptionExpired",
-                "Subscription expired: the bot is read-only until the subscription is renewed. Data is retained.");
-        }
+            SubscriptionAccess.GracePeriod when forCreate => "SubscriptionGracePeriod",
+            SubscriptionAccess.ExpiredOrNone
+                when await db.Subscriptions.AnyAsync(s => s.BotInstanceId == botInstanceId, cancellationToken)
+                => "SubscriptionExpired",
+            _ => null
+        };
     }
+
+    private static string WriteBlockMessage(string code) => code switch
+    {
+        "BotDeactivated" => "This bot is deactivated. Renew the subscription to reactivate it.",
+        "SubscriptionGracePeriod" => "Subscription grace period: existing data is readable but creating new events is blocked until renewal.",
+        _ => "Subscription expired: the bot is read-only until the subscription is renewed. Data is retained."
+    };
 
     private async Task<PlanFeature?> CurrentFeatureRowAsync(
         Guid botInstanceId, string featureKey, CancellationToken cancellationToken)

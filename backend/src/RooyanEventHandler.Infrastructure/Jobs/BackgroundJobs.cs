@@ -577,7 +577,10 @@ public sealed class BroadcastDeliveryWorker(IServiceScopeFactory scopes, ILogger
 /// writes are gated by <c>IFeatureLimitService</c>. Sweeps every 5 minutes.
 /// Renewal (<c>CreateSubscriptionHandler</c>) reactivates the bot.
 /// </summary>
-public sealed class SubscriptionLifecycleWorker(IServiceScopeFactory scopes, ILogger<SubscriptionLifecycleWorker> logger)
+public sealed class SubscriptionLifecycleWorker(
+    IServiceScopeFactory scopes,
+    ILogger<SubscriptionLifecycleWorker> logger,
+    PlanEnforcementOptions enforcement)
     : BackgroundService
 {
     /// <inheritdoc />
@@ -587,6 +590,13 @@ public sealed class SubscriptionLifecycleWorker(IServiceScopeFactory scopes, ILo
         {
             try
             {
+                // Master switch OFF = the whole lifecycle system stays frozen.
+                if (!enforcement.EnforcementEnabled)
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(5), ct);
+                    continue;
+                }
+
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
                 var now = DateTimeOffset.UtcNow;

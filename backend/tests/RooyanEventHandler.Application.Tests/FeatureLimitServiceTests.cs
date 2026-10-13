@@ -23,6 +23,12 @@ public sealed class FeatureLimitServiceTests : IDisposable
     private readonly AppDbContext _db;
     private readonly Guid _botId = Guid.NewGuid();
 
+    /// <summary>Enforcement ON for gate/limit tests (mirrors prod when released).</summary>
+    private static PlanEnforcementOptions LimitsOn => new() { EnforcementEnabled = true };
+
+    /// <summary>Enforcement OFF (pre-release default): gates must be strict no-ops.</summary>
+    private static PlanEnforcementOptions LimitsOff => new() { EnforcementEnabled = false };
+
     public FeatureLimitServiceTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -36,7 +42,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
     [Fact]
     public async Task GetAsync_NoSubscription_ReturnsDisabled()
     {
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -51,7 +57,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxActiveEvents, true, 3));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -65,7 +71,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-5), DateTimeOffset.UtcNow.AddDays(5),
             (FeatureKeys.MaxActiveEvents, true, 3));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -79,7 +85,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(10),
             (FeatureKeys.MaxActiveEvents, true, 3));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -93,7 +99,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-10), DateTimeOffset.UtcNow.AddMinutes(-1),
             (FeatureKeys.MaxActiveEvents, true, 3));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         // Grace window (GraceEndsAt) keeps caps enforced; only creation is gated.
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
@@ -133,7 +139,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -147,7 +153,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxActiveEvents, true, 7));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -162,7 +168,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.CanUseEventGuides, true, null));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.CanUseEventGuides);
 
@@ -177,7 +183,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxActiveEvents, true, 5));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxAdmins);
 
@@ -194,7 +200,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-5), DateTimeOffset.UtcNow.AddDays(9),
             (FeatureKeys.MaxActiveEvents, true, 9));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var limit = await svc.GetAsync(_botId, FeatureKeys.MaxActiveEvents);
 
@@ -211,7 +217,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxActiveEvents, false, 1));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         // Dormant-by-default: disabled limitation imposes NO restriction,
         // even when usage far exceeds the stored amount.
@@ -221,7 +227,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
     [Fact]
     public async Task Ensure_NoSubscription_NeverThrows()
     {
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         await svc.EnsureWithinLimitAsync(_botId, FeatureKeys.MaxActiveEvents, 999);
     }
@@ -233,7 +239,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxActiveEvents, true, null));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         await svc.EnsureWithinLimitAsync(_botId, FeatureKeys.MaxActiveEvents, long.MaxValue);
     }
@@ -245,7 +251,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxTotalEvents, true, 5));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         await svc.EnsureWithinLimitAsync(_botId, FeatureKeys.MaxTotalEvents, 4);
     }
@@ -257,7 +263,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxTotalEvents, true, 5));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             svc.EnsureWithinLimitAsync(_botId, FeatureKeys.MaxTotalEvents, 5));
@@ -272,7 +278,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxTotalEvents, true, 5));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             svc.EnsureWithinLimitAsync(_botId, FeatureKeys.MaxTotalEvents, 42));
@@ -285,7 +291,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
     [Fact]
     public async Task Access_NeverSubscribed_IsActive()
     {
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         Assert.Equal(SubscriptionAccess.Active,
             await svc.GetSubscriptionAccessAsync(_botId));
@@ -300,7 +306,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
             start, DateTimeOffset.UtcNow.AddDays(1),
             (FeatureKeys.MaxActiveEvents, true, 5));
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         Assert.Equal(SubscriptionAccess.Active,
             await svc.GetSubscriptionAccessAsync(_botId));
@@ -323,7 +329,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         sub.GraceEndsAt = DateTimeOffset.UtcNow.AddDays(2);
         await _db.SaveChangesAsync();
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         Assert.Equal(SubscriptionAccess.GracePeriod,
             await svc.GetSubscriptionAccessAsync(_botId));
@@ -354,7 +360,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         Assert.Equal(SubscriptionAccess.ExpiredOrNone,
             await svc.GetSubscriptionAccessAsync(_botId));
@@ -378,11 +384,59 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var svc = new FeatureLimitService(_db);
+        var svc = new FeatureLimitService(_db, LimitsOn);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             svc.EnsureBotWritableAsync(_botId));
         Assert.Equal("BotDeactivated", ex.Code);
+    }
+
+    // ─── Master switch (pre-release default OFF) ────────────────────
+
+    [Fact]
+    public async Task DisabledMasterSwitch_GatesAreNoOps_EvenWhenExpiredAndDeactivated()
+    {
+        SeedSubscription(_botId, SubscriptionStatus.Expired,
+            DateTimeOffset.UtcNow.AddDays(-40), DateTimeOffset.UtcNow.AddDays(-30),
+            (FeatureKeys.MaxTotalEvents, true, 1));
+        var sub = await _db.Subscriptions.FirstAsync(s => s.BotInstanceId == _botId);
+        sub.GraceEndsAt = DateTimeOffset.UtcNow.AddDays(-1);
+        _db.BotInstances.Add(new BotInstance
+        {
+            Id = _botId, BotUsername = "off_bot",
+            Status = BotInstanceStatus.Deactivated
+        });
+        await _db.SaveChangesAsync();
+
+        var svc = new FeatureLimitService(_db, LimitsOff);
+
+        // Exactly the old behavior: nothing throws, probe reports allowed.
+        await svc.EnsureCanCreateEventAsync(_botId);
+        await svc.EnsureBotWritableAsync(_botId);
+        Assert.Null(await svc.GetWriteBlockCodeAsync(_botId, forCreate: true));
+        Assert.Null(await svc.GetWriteBlockCodeAsync(_botId, forCreate: false));
+    }
+
+    [Fact]
+    public async Task Probe_ReturnsCodes_WhenEnabled()
+    {
+        var svcOn = new FeatureLimitService(_db, LimitsOn);
+        Assert.Null(await svcOn.GetWriteBlockCodeAsync(_botId, forCreate: true));
+
+        SeedSubscription(_botId, SubscriptionStatus.Active,
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
+            (FeatureKeys.MaxActiveEvents, true, 5));
+
+        // Grace probe.
+        var sub = await _db.Subscriptions.FirstAsync(s => s.BotInstanceId == _botId);
+        sub.Status = SubscriptionStatus.GracePeriod;
+        sub.EndsAt = DateTimeOffset.UtcNow.AddDays(-1);
+        sub.GraceEndsAt = DateTimeOffset.UtcNow.AddDays(2);
+        await _db.SaveChangesAsync();
+
+        Assert.Equal("SubscriptionGracePeriod",
+            await svcOn.GetWriteBlockCodeAsync(_botId, forCreate: true));
+        Assert.Null(await svcOn.GetWriteBlockCodeAsync(_botId, forCreate: false));
     }
 
     // ─── End-to-end enforcement through a real handler ──────────────────
@@ -403,7 +457,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db));
+        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn));
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             handler.Handle(new CreateEventCommand
@@ -434,7 +488,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db));
+        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn));
 
         var result = await handler.Handle(new CreateEventCommand
         {

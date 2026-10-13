@@ -25,6 +25,8 @@ public sealed class EventFlowTests : IDisposable
     private readonly ICurrentContext _context = Substitute.For<ICurrentContext>();
     private readonly IDateTime _clock = Substitute.For<IDateTime>();
 
+    private static PlanEnforcementOptions LimitsOn => new() { EnforcementEnabled = true };
+
     public EventFlowTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -42,7 +44,7 @@ public sealed class EventFlowTests : IDisposable
     [Fact]
     public async Task CreateEvent_GeneratesUniqueDeepLink_AndPersists()
     {
-        var limits = new FeatureLimitService(_db);
+        var limits = new FeatureLimitService(_db, LimitsOn);
         SeedPlan();
 
         var handler = new CreateEventHandler(_db, _context, _clock, limits);

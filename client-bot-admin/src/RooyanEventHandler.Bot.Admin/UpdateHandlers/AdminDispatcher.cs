@@ -4,6 +4,7 @@ using RooyanEventHandler.Bot.Admin.State;
 using RooyanEventHandler.Contracts.Admin;
 using RooyanEventHandler.Contracts.Common;
 using RooyanEventHandler.Contracts.Events;
+using RooyanEventHandler.Contracts.Platform;
 using RooyanEventHandler.Domain.Enums;
 using Telegram.Bot;
 using Telegram.Bot.Types;
@@ -81,19 +82,43 @@ public sealed partial class AdminDispatcher(
     }
 
     /// <summary>Maps backend envelope codes to Persian admin messages (spec §14).</summary>
-    private static string ApiErrorText(AdminApiException ex)
+    private static string ApiErrorText(AdminApiException ex) => BlockCodeText(ApiErrorCode(ex));
+
+    /// <summary>Extracts the envelope Code from an API exception body.</summary>
+    private static string ApiErrorCode(AdminApiException ex) => System.Text.RegularExpressions.Regex.Match(
+        ex.Message, "\"Code\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
+
+    /// <summary>Persian text for a backend block/limit code (null/empty/unknown → generic).</summary>
+    private static string BlockCodeText(string? code) => code switch
     {
-        var code = System.Text.RegularExpressions.Regex.Match(
-            ex.Message, "\"Code\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
-        return code switch
+        "PlanLimitExceeded" => S("err_plan_limit"),
+        "SubscriptionGracePeriod" => S("err_subscription_grace"),
+        "SubscriptionExpired" => S("err_subscription_expired"),
+        "BotDeactivated" => S("err_bot_deactivated"),
+        "CapacityBelowConfirmed" => S("err_capacity_below"),
+        "GuideLimitReached" => S("err_guide_limit"),
+        _ => S("api_error")
+    };
+
+    /// <summary>
+    /// Proactive write-status probe: asks the backend what the write gates
+    /// would do, BEFORE sending the admin's request. Fail-open (null) when
+    /// the probe itself fails so a monitoring hiccup never blocks admins.
+    /// </summary>
+    private async Task<string?> GetWriteBlockAsync(long chatId, bool forCreate)
+    {
+        try
         {
-            "PlanLimitExceeded" => S("err_plan_limit"),
-            "SubscriptionGracePeriod" => S("err_subscription_grace"),
-            "SubscriptionExpired" => S("err_subscription_expired"),
-            "BotDeactivated" => S("err_bot_deactivated"),
-            "CapacityBelowConfirmed" => S("err_capacity_below"),
-            _ => S("api_error")
-        };
+            var status = await api.GetAsync<BotWriteStatusDto>(
+                $"api/bots/me/write-status?forCreate={forCreate.ToString().ToLowerInvariant()}",
+                actorTelegramId: chatId, isAdmin: true);
+            return string.IsNullOrWhiteSpace(status?.BlockCode) ? null : status!.BlockCode;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Write-status probe failed (fail-open)");
+            return null;
+        }
     }
 
     // ---- Messages ---------------------------------------------------------------------
@@ -619,7 +644,10 @@ case AdminStep.EditEvtTime:
     /// <summary>Persistent admin navigation (spec §10 ReplyKeyboard rule).</summary>
     private async Task ShowMainMenuAsync(long chatId)
     {
-        await bot.SendMessage(chatId, S("admin_panel_title"),
+        // Proactive status: warn BEFORE the admin attempts a blocked request.
+        var block = await GetWriteBlockAsync(chatId, forCreate: false);
+        var title = S("admin_panel_title") + (block is null ? string.Empty : "\n\n" + BlockCodeText(block));
+        await bot.SendMessage(chatId, title,
             replyMarkup: new ReplyKeyboardMarkup([
                 [S("new_event_btn")],
                 [S("menu_events"), S("menu_overview")],
@@ -690,6 +718,14 @@ case AdminStep.EditEvtTime:
     /// <summary>Starts the create-event wizard with its first prompt (fixes the dead button).</summary>
     private async Task StartWizardAsync(long chatId)
     {
+        // Proactive gate: refuse BEFORE the 9-step flow instead of failing at the end.
+        var block = await GetWriteBlockAsync(chatId, forCreate: true);
+        if (block is not null)
+        {
+            await bot.SendMessage(chatId, BlockCodeText(block));
+            return;
+        }
+
         var c = conversations.For(chatId);
         c.Step = AdminStep.EvtName;
         c.EditingEventIndex = -1;

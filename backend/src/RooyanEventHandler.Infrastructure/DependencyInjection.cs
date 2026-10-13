@@ -53,6 +53,12 @@ public static class DependencyInjection
         services.AddScoped<ICredentialIssuer, CredentialIssuer>();
 
         // Plan limits + notifications + startup seeding.
+        var planEnforcement = new PlanEnforcementOptions
+        {
+            EnforcementEnabled = configuration
+                .GetSection("Plans").GetValue<bool>("EnforcementEnabled", false)
+        };
+        services.AddSingleton(planEnforcement);
         services.AddScoped<IFeatureLimitService, FeatureLimitService>();
         services.AddSingleton<INotificationTemplateRenderer>(sp =>
             new JsonNotificationTemplateRenderer(AppContext.BaseDirectory));

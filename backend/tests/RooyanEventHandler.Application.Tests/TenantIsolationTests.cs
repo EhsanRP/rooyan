@@ -564,5 +564,7 @@ public sealed class TenantIsolationTests : IDisposable
             => Task.CompletedTask;
         public Task EnsureBotWritableAsync(Guid botId, CancellationToken ct)
             => Task.CompletedTask;
+        public Task<string?> GetWriteBlockCodeAsync(Guid botId, bool forCreate, CancellationToken ct)
+            => Task.FromResult<string?>(null);
     }
 }
