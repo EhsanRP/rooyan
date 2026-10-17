@@ -116,10 +116,9 @@ public sealed class LoginAndPollingService(
     {
         var bot = new TelegramBotClient(configuration["Telegram:BotToken"]!);
         using var scope = services.CreateScope();
-        var httpFactory = scope.ServiceProvider.GetRequiredService<IHttpClientFactory>();
-        var session = scope.ServiceProvider.GetRequiredService<OwnerSession>();
-        var handler = ActivatorUtilities.CreateInstance<OwnerMenuHandler>(scope.ServiceProvider,
-            bot, httpFactory.CreateClient("api"), session, configuration);
+        // Use the DI-registered singleton handler (and its single "api" client
+        // instance) so the JWT set by LoginAsync is shared with the webhook path.
+        var handler = scope.ServiceProvider.GetRequiredService<OwnerMenuHandler>();
 
         // Login loop until the backend is reachable.
         while (!ct.IsCancellationRequested)
