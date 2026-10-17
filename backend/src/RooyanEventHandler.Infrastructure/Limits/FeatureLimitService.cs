@@ -21,13 +21,38 @@ public sealed class FeatureLimitService(IAppDbContext db, PlanEnforcementOptions
     {
         var row = await CurrentFeatureRowAsync(botInstanceId, featureKey, cancellationToken);
 
-        return row is null ? new FeatureLimit(false, null) : new FeatureLimit(row.IsEnabled, row.LimitValue);
+        var effectiveLimit = row?.LimitValue;
+
+        // Owner-managed quota adjustments extend the two period-scoped caps
+        // (owner-bot "increase/decrease subscription" lives on the admin row).
+        if (row is { IsEnabled: true } && effectiveLimit is not null)
+        {
+            var extras = await CurrentExtrasAsync(botInstanceId, cancellationToken);
+            var extra = featureKey switch
+            {
+                FeatureKeys.MaxEventsPerPeriod => extras.ExtraEvents,
+                FeatureKeys.MaxTotalParticipants => extras.ExtraParticipants,
+                _ => 0
+            };
+            if (extra > 0)
+            {
+                effectiveLimit = Math.Min(long.MaxValue, effectiveLimit.Value + extra);
+            }
+        }
+
+        return row is null ? new FeatureLimit(false, null) : new FeatureLimit(row.IsEnabled, effectiveLimit);
     }
 
     /// <inheritdoc />
     public async Task EnsureWithinLimitAsync(
         Guid botInstanceId, string featureKey, long currentUsage, CancellationToken cancellationToken = default)
     {
+        // Master switch OFF = numeric caps are dormant too (single-flip release).
+        if (!enforcement.EnforcementEnabled)
+        {
+            return;
+        }
+
         var limit = await GetAsync(botInstanceId, featureKey, cancellationToken);
 
         // Owner decision (limitations dormant by default): a DISABLED numeric
@@ -171,5 +196,45 @@ public sealed class FeatureLimitService(IAppDbContext db, PlanEnforcementOptions
             .OrderByDescending(s => s.EndsAt)
             .SelectMany(s => s.Plan!.Features.Where(f => f.FeatureKey == featureKey))
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>Owner-managed quota adjustments of the tenant's current subscription.</summary>
+    /// <param name="botInstanceId">Tenant.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    private async Task<(int ExtraDays, int ExtraEvents, int ExtraParticipants)> CurrentExtrasAsync(
+        Guid botInstanceId, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        var extras = await db.Subscriptions
+            .AsNoTracking()
+            .Where(s => s.BotInstanceId == botInstanceId &&
+                        s.StartsAt <= now && s.GraceEndsAt > now &&
+                        (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod))
+            .OrderByDescending(s => s.EndsAt)
+            .Select(s => new { s.ExtraDays, s.ExtraEvents, s.ExtraParticipants })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return extras is null ? (0, 0, 0) : (extras.ExtraDays, extras.ExtraEvents, extras.ExtraParticipants);
+    }
+
+    /// <inheritdoc />
+    public async Task EnsureRegistrationAllowedAsync(Guid botInstanceId, CancellationToken cancellationToken = default)
+    {
+        // Registration flow keeps working for ongoing events even after the
+        // subscription expired — ONLY the owner's manual kill-switch stops it.
+        if (!enforcement.EnforcementEnabled)
+        {
+            return;
+        }
+
+        var bot = await db.BotInstances
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == botInstanceId && b.DeletedAt == null, cancellationToken);
+
+        if (bot is not null && bot.Status == BotInstanceStatus.Deactivated)
+        {
+            throw new BusinessRuleException("BotDeactivated", WriteBlockMessage("BotDeactivated"));
+        }
     }
 }

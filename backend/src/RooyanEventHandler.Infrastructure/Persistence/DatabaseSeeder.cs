@@ -13,7 +13,9 @@ namespace RooyanEventHandler.Infrastructure.Persistence;
 /// </summary>
 /// <remarks>
 /// - Creates the first platform super-admin (<c>Seed:AdminUsername</c>/<c>Seed:AdminPassword</c>).
-/// - Creates five DORMANT starter plans: TRIAL, FREE, PRO, BUSINESS, ENTERPRISE.
+/// - Creates the STANDARD starter plans: TRIAL, BASIC, PRO, UNLIM (owner
+///   decision 2026-10). Legacy FREE/BUSINESS/ENTERPRISE plans are deactivated
+///   when unused; their rows and history are kept.
 ///
 /// Owner decision on plans: every plan carries the IDENTICAL limitation catalog
 /// with IsEnabled=false and LimitValue=null at seed time. The platform owner
@@ -22,6 +24,8 @@ namespace RooyanEventHandler.Infrastructure.Persistence;
 ///
 /// Repair rule: a starter plan is normalized back to the disabled catalog ONLY
 /// while no Subscription references it — once subscribed, it is never touched.
+/// UNLIM is created once but NEVER repaired (it is the owner's own unlimited
+/// plan: zero active caps stay zero).
 ///
 /// Why not an EF migration: passwords need the Identity PBKDF2 hasher at runtime.
 /// </remarks>
@@ -30,8 +34,21 @@ public sealed class DatabaseSeeder(
     IPasswordHasher hasher,
     ILogger<DatabaseSeeder> logger)
 {
-    /// <summary>The starter plan codes, in display order.</summary>
-    public static readonly string[] StarterCodes = ["TRIAL", "FREE", "PRO", "BUSINESS", "ENTERPRISE"];
+    /// <summary>Starter plan codes; UNLIM is the owner's own unlimited plan.</summary>
+    public static readonly string[] StarterCodes = ["TRIAL", "BASIC", "PRO", "UNLIM"];
+
+    /// <summary>Legacy starter codes from the pre-BASIC seeder — kept, deactivated when unused.</summary>
+    public static readonly string[] LegacyCodes = ["FREE", "BUSINESS", "ENTERPRISE"];
+
+    /// <summary>(Name, Type, BillingPeriodDays, PriceRial) for each starter code.</summary>
+    private static readonly Dictionary<string, (string Name, PlanType Type, int Days, long Price)> StarterSpecs =
+        new()
+        {
+            ["TRIAL"] = ("Trial", PlanType.Trial, 14, 0),                 // رایگان
+            ["BASIC"] = ("Basic", PlanType.Paid, 30, 3_500_000),           // ۳,۵۰۰,۰۰۰ ریال
+            ["PRO"] = ("Pro", PlanType.Paid, 30, 7_700_000),           // ۷,۷۰۰,۰۰۰ ریال
+            ["UNLIM"] = ("Unlimited", PlanType.Paid, 3650, 0)          // نامحدود
+        };
 
     /// <summary>Executes the seed. Safe to run repeatedly.</summary>
     /// <param name="configuration">Host configuration for Seed:* values.</param>
@@ -70,8 +87,9 @@ public sealed class DatabaseSeeder(
     }
 
     /// <summary>
-    /// Ensures all five dormant starter plans exist and normalizes any that were
-    /// seeded by an older version (pre-enabled features) back to the dormant state.
+    /// Ensures the standard starter plans exist, aligns UNUSED starters to the
+    /// spec (name/type/days/price + dormant catalog), deactivates unused legacy
+    /// plans, and never touches subscribed or UNLIM rows.
     /// </summary>
     private async Task EnsurePlansAsync()
     {
@@ -85,9 +103,28 @@ public sealed class DatabaseSeeder(
 
         await db.SaveChangesAsync();
 
+        // Legacy plans (FREE/BUSINESS/ENTERPRISE): keep everywhere — deactivate
+        // only when completely unused.
+        var legacy = await db.Plans
+            .Where(p => LegacyCodes.Contains(p.Code) && p.DeletedAt == null)
+            .ToListAsync();
+
+        foreach (var plan in legacy)
+        {
+            var used = await db.Subscriptions.AnyAsync(s => s.PlanId == plan.Id);
+            if (!used && plan.IsActive)
+            {
+                plan.IsActive = false;
+                logger.LogInformation("Legacy plan '{Code}' unused — deactivated", plan.Code);
+            }
+        }
+
+        await db.SaveChangesAsync();
+
         var starters = await db.Plans
             .Include(p => p.Features)
             .Where(p => StarterCodes.Contains(p.Code))
+            .Where(p => p.Code != "UNLIM") // UNLIM is never normalized/limited
             .ToListAsync();
 
         foreach (var plan in starters)
@@ -99,7 +136,10 @@ public sealed class DatabaseSeeder(
             }
 
             var needsRepair = plan.Features.Count != FeatureKeys.Catalog.Length ||
-                              plan.Features.Any(f => f.IsEnabled);
+                              plan.Features.Any(f => f.IsEnabled) ||
+                              StarterSpecs.TryGetValue(plan.Code, out var spec) &&
+                              (plan.Name != spec.Name || plan.Type != spec.Type ||
+                               plan.BillingPeriodDays != spec.Days || plan.PriceRial != spec.Price);
 
             if (!needsRepair)
             {
@@ -176,29 +216,31 @@ public sealed class DatabaseSeeder(
             });
         }
 
+        // Align metadata to the standard spec (name/type/days/price).
+        if (StarterSpecs.TryGetValue(plan.Code, out var spec))
+        {
+            plan.Name = spec.Name;
+            plan.Type = spec.Type;
+            plan.BillingPeriodDays = spec.Days;
+            plan.PriceRial = spec.Price;
+        }
+
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Builds one dormant plan: full identical catalog, everything off.</summary>
+    /// <summary>Builds one dormant plan: full identical catalog, everything off, standard spec.</summary>
     /// <param name="code">Stable unique plan code.</param>
     private static Plan BuildDormantPlan(string code)
     {
-        var (name, type, days) = code switch
-        {
-            "TRIAL" => ("Trial", PlanType.Trial, 14),
-            "FREE" => ("Free", PlanType.Free, 36500),
-            "PRO" => ("Pro", PlanType.Paid, 30),
-            "BUSINESS" => ("Business", PlanType.Paid, 30),
-            _ => ("Enterprise", PlanType.Paid, 30)
-        };
+        var spec = StarterSpecs[code];
 
         var plan = new Plan
         {
             Code = code,
-            Name = name,
-            Type = type,
-            PriceRial = 0,           // owner sets pricing when activating the plan
-            BillingPeriodDays = days,
+            Name = spec.Name,
+            Type = spec.Type,
+            PriceRial = spec.Price,
+            BillingPeriodDays = spec.Days,
             IsActive = true
         };
 

@@ -1568,6 +1568,15 @@ namespace RooyanEventHandler.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("EndsAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ExtraDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ExtraEvents")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ExtraParticipants")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("GraceEndsAt")
                         .HasColumnType("timestamp with time zone");
 

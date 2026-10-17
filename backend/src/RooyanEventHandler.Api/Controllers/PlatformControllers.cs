@@ -65,6 +65,13 @@ public sealed class PlatformBotsController(IMediator mediator) : ControllerBase
         await mediator.Send(new RotateBotTokenCommand(id, request.BotToken), ct);
         return NoContent();
     }
+
+    /// <summary>Lists every customer group (admin + paired client bot) with the
+    /// admin row's current subscription and period usage — owner-bot overview.</summary>
+    [HttpGet("overview")]
+    [ProducesResponseType(typeof(IReadOnlyList<BotGroupOverviewDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Overview(CancellationToken ct)
+        => Ok(await mediator.Send(new GetBotGroupsOverviewQuery(), ct));
 }
 
 /// <summary>Plan management incl. feature switches/limits (platform scope only, spec §16–17).</summary>
@@ -150,6 +157,15 @@ public sealed class SubscriptionsController(IMediator mediator) : ControllerBase
             PlanCode = request.PlanCode,
             StartsAt = request.StartsAt
         }, ct));
+
+    /// <summary>Applies signed quota adjustments (owner-bot increase/decrease).
+    /// Extras never go below zero; days shift the subscription window.</summary>
+    [HttpPatch("{botInstanceId:guid}/quota")]
+    [ProducesResponseType(typeof(SubscriptionQuotaDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AdjustQuota(Guid botInstanceId,
+        [FromBody] AdjustSubscriptionQuotaRequest request, CancellationToken ct)
+        => Ok(await mediator.Send(new AdjustSubscriptionQuotaCommand(
+            botInstanceId, request.DaysDelta, request.EventsDelta, request.ParticipantsDelta), ct));
 }
 
 

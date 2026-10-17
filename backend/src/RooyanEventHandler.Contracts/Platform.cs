@@ -111,6 +111,42 @@ public sealed class UpsertSubscriptionRequest
     public DateTimeOffset? StartsAt { get; set; }
 }
 
+// ─── Owner-bot overview + quota adjustments ───────────────────────────────
+
+/// <summary>
+/// One customer "group" (admin bot + its paired client bot, spec §16 owner bot).
+/// The subscription lives on the ADMIN row; the client's plan expiry is
+/// evaluated from it. Usage counts cover the CURRENT subscription period.
+/// </summary>
+public sealed record BotGroupOverviewDto(
+    Guid AdminBotId,
+    string? AdminBotUsername,
+    BotInstanceStatus AdminBotStatus,
+    Guid? ClientBotId,
+    string? ClientBotUsername,
+    BotInstanceStatus? ClientBotStatus,
+    string CustomerUsername,
+    string? PlanName,
+    string? PlanCode,
+    SubscriptionStatus? SubscriptionStatus,
+    DateTimeOffset? SubscriptionStartsAt,
+    DateTimeOffset? SubscriptionEndsAt,
+    long PeriodEventsHeld,
+    long PeriodConfirmedParticipants);
+
+/// <summary>Signed quota adjustments for a bot's current subscription.</summary>
+/// <remarks>Deltas may be negative (decrease); server clamps so no extra field
+/// ever goes below zero. Days shift EndsAt/GraceEndsAt by the same delta.</remarks>
+public sealed record AdjustSubscriptionQuotaRequest(long DaysDelta, long EventsDelta, long ParticipantsDelta);
+
+/// <summary>Quota state after applying an adjustment.</summary>
+public sealed record SubscriptionQuotaDto(
+    int ExtraDays,
+    int ExtraEvents,
+    int ExtraParticipants,
+    DateTimeOffset EndsAt,
+    DateTimeOffset GraceEndsAt);
+
 /// <summary>Write-status probe result: the code gates would throw, or null when allowed.</summary>
 /// <param name="BlockCode">Null when allowed; otherwise BotDeactivated / SubscriptionExpired / SubscriptionGracePeriod.</param>
 public sealed record BotWriteStatusDto(string? BlockCode);

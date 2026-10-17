@@ -103,6 +103,28 @@ public sealed class OwnerSession
 
     /// <summary>Telegram user ids allowed to use this bot.</summary>
     public HashSet<long> AuthorizedOwners { get; } = [];
+
+    /// <summary>Active free-text input (numeric quota amount) the owner must send.</summary>
+    public PendingAdjustment? Pending { get; set; }
+}
+
+/// <summary>State of one awaited numeric quota input.</summary>
+public sealed class PendingAdjustment
+{
+    /// <summary>Admin (group) bot id the adjustment targets.</summary>
+    public required Guid AdminBotId { get; init; }
+
+    /// <summary>Increase ("up") or decrease ("down").</summary>
+    public required string Direction { get; init; }
+
+    /// <summary>days | events | participants.</summary>
+    public required string Kind { get; init; }
+
+    /// <summary>Chat the prompt message lives in.</summary>
+    public required long ChatId { get; init; }
+
+    /// <summary>Message id of the prompt to edit with the result.</summary>
+    public required long PromptMessageId { get; init; }
 }
 
 /// <summary>Logs in at startup, then long-polls updates forever.</summary>
@@ -210,8 +232,17 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             session.AuthorizedOwners.Add(telegramId);
         }
 
-        if (update.Message?.Text is "/start" or "/menu")
+        // Numeric quota input wins over the menu flow while it is pending.
+        if (update.Message?.Text is { } text && session.Pending is { } pending &&
+            pending.ChatId == chatId && text is not "/cancel")
         {
+            await ApplyPendingNumberAsync(chatId, pending, text.Trim());
+            return;
+        }
+
+        if (update.Message?.Text is "/start" or "/menu" or "/cancel")
+        {
+            session.Pending = null; // any menu command cancels an open input
             await ShowMainMenuAsync(chatId);
             return;
         }
@@ -230,33 +261,76 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
                 [InlineKeyboardButton.WithCallbackData("💳 پلن‌ها", "plans")],
             ]));
     }
-
     /// <summary>Executes one menu action per callback payload.</summary>
     /// <param name="cb">Callback query from an inline button.</param>
     private async Task HandleCallbackAsync(CallbackQuery cb)
     {
         var chatId = cb.Message!.Chat.Id;
+        var messageId = cb.Message!.MessageId;
         var data = cb.Data ?? string.Empty;
 
         try
         {
-            switch (data)
+            var parts = data.Split(':');
+
+            switch (parts[0])
             {
                 case "bots":
-                    await ListBotsAsync(chatId);
+                    await ShowGroupsSummaryAsync(chatId, messageId);
                     break;
 
-                case var d when d.StartsWith("bot-status:"):
-                    // payload: bot-status:<id>:<status 0|1>
-                    var parts = d.Split(':');
-                    await api.PatchAsync($"api/platform/bots/{parts[1]}/status",
-                        JsonContent.Create(new { Status = int.Parse(parts[2]) == 1 ? "Active" : "Deactivated" }));
-                    await bot.AnswerCallbackQuery(cb.Id, "✅ انجام شد");
-                    await ListBotsAsync(chatId);
+                case "botlist":
+                    await ShowGroupsListAsync(chatId, messageId, Math.Max(0, int.Parse(parts[1])));
+                    break;
+
+                case "grp":
+                    await ShowGroupDetailAsync(chatId, messageId, Guid.Parse(parts[1]));
+                    break;
+
+                case "botview":
+                    await ShowBotToggleAsync(chatId, messageId, Guid.Parse(parts[1]), Guid.Parse(parts[3]));
+                    break;
+
+                case "tog":
+                    await ToggleBotAsync(chatId, messageId, Guid.Parse(parts[1]), Guid.Parse(parts[3]),
+                        parts[4] == "1" ? BotInstanceStatus.Active : BotInstanceStatus.Deactivated);
+                    break;
+
+                case "sub":
+                    session.Pending = null;
+                    await ShowSubscriptionMenuAsync(chatId, messageId, Guid.Parse(parts[1]));
+                    break;
+
+                case "renew":
+                    await ShowRenewPlansAsync(chatId, messageId, Guid.Parse(parts[1]));
+                    break;
+
+                case "reu":
+                    await RenewWithPlanAsync(chatId, messageId, Guid.Parse(parts[1]), parts[2]);
+                    break;
+
+                case "adj":
+                    await ShowAdjustKindsAsync(chatId, messageId, Guid.Parse(parts[1]), parts[2]);
+                    break;
+
+                case "adjk":
+                    await PromptForAmountAsync(chatId, messageId, Guid.Parse(parts[1]), parts[2], parts[3]);
+                    break;
+
+                case "cxl":
+                    session.Pending = null;
+                    await ShowSubscriptionMenuAsync(chatId, messageId, Guid.Parse(parts[1]));
                     break;
 
                 case "plans":
-                    await ListPlansAsync(chatId);
+                    await ShowPlansAsync(chatId, messageId);
+                    break;
+
+                case "back":
+                    await ShowMainMenuAsync(chatId, messageId);
+                    break;
+
+                default:
                     break;
             }
 
@@ -270,38 +344,376 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         }
     }
 
-    /// <summary>Renders the paginated bot list with activate/deactivate buttons (spec §16).</summary>
-    private async Task ListBotsAsync(long chatId)
+    // ─── Views (all via edit-in-place; a new message only when the edit fails) ──
+
+    private async Task ShowMainMenuAsync(long chatId, long messageId)
     {
-        var page = await api.GetFromJsonAsync<PagedResult<BotInstanceSummaryDto>>("api/platform/bots?pageSize=10");
-        if (page is null || page.Items.Count == 0)
+        await EditAsync(chatId, messageId, "🛠 پنل مدیریت پلتفرم",
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("🤖 ربات‌های مشتری", "bots")],
+                [InlineKeyboardButton.WithCallbackData("💳 پلن‌ها", "plans")],
+            ]));
+    }
+
+    private async Task ShowGroupsSummaryAsync(long chatId, long messageId)
+    {
+        var groups = await GetGroupsAsync();
+        var ended = groups.Where(PlanEnded).Select(g => g.AdminBotId).ToHashSet();
+        var active = groups.Count(g => g.AdminBotStatus == BotInstanceStatus.Active && !ended.Contains(g.AdminBotId));
+        var deactivated = groups.Count(g => g.AdminBotStatus == BotInstanceStatus.Deactivated);
+
+        var kb = new List<InlineKeyboardButton[]>();
+        foreach (var chunk in groups.Select(g => InlineKeyboardButton.WithCallbackData(
+                     $"{StatusEmoji(g, ended)} مجموعه {g.CustomerUsername}", $"grp:{g.AdminBotId}")).Chunk(2))
         {
-            await bot.SendMessage(chatId, "هنوز باتی ثبت نشده است.");
+            kb.Add(chunk);
+        }
+        kb.Add([InlineKeyboardButton.WithCallbackData("💳 پلن‌ها", "plans")]);
+
+        await EditAsync(chatId, messageId,
+            $"🤖 مجموعه‌ها\n✅ فعال: {active}\n🔴 غیرفعال: {deactivated}\n⏰ پلن تمام‌شده: {ended.Count}",
+            new InlineKeyboardMarkup(kb));
+    }
+
+    private async Task ShowGroupsListAsync(long chatId, long messageId, int page)
+    {
+        var groups = await GetGroupsAsync();
+        var pageSize = 10;
+        var pages = Math.Max(1, (int)Math.Ceiling(groups.Count / (double)pageSize));
+        page = Math.Clamp(page, 0, pages - 1);
+
+        var kb = new List<InlineKeyboardButton[]>();
+        foreach (var g in groups.Skip(page * pageSize).Take(pageSize))
+        {
+            kb.Add([InlineKeyboardButton.WithCallbackData(
+                $"👥 مجموعه {g.CustomerUsername} ({g.PlanName ?? "—"})", $"grp:{g.AdminBotId}")]);
+        }
+
+        if (pages > 1)
+        {
+            var nav = new List<InlineKeyboardButton>();
+            if (page > 0) nav.Add(InlineKeyboardButton.WithCallbackData("◀️", $"botlist:{page - 1}"));
+            nav.Add(InlineKeyboardButton.WithCallbackData($"صفحه {page + 1}/{pages}", "noop"));
+            if (page < pages - 1) nav.Add(InlineKeyboardButton.WithCallbackData("▶️", $"botlist:{page + 1}"));
+            kb.Add([.. nav]);
+        }
+
+        kb.Add([InlineKeyboardButton.WithCallbackData("🏠 منو", "back:main")]);
+
+        await EditAsync(chatId, messageId,
+            groups.Count == 0 ? "هنوز مجموعه‌ای ثبت نشده است." : "👥 انتخاب مجموعه:",
+            new InlineKeyboardMarkup(kb));
+    }
+
+    private async Task ShowGroupDetailAsync(long chatId, long messageId, Guid adminBotId)
+    {
+        var g = (await GetGroupsAsync()).FirstOrDefault(x => x.AdminBotId == adminBotId);
+        if (g is null)
+        {
+            await EditAsync(chatId, messageId, "مجموعه یافت نشد.", BackToGroupsKb());
             return;
         }
 
-        foreach (var b in page.Items)
-        {
-            var state = b.Status == BotInstanceStatus.Active ? "🟢 فعال" : "🔴 غیرفعال";
-            var toggle = b.Status == BotInstanceStatus.Active
-                ? InlineKeyboardButton.WithCallbackData("⛔️ غیرفعال", $"bot-status:{b.Id}:0")
-                : InlineKeyboardButton.WithCallbackData("✅ فعال", $"bot-status:{b.Id}:1");
+        var ended = PlanEnded(g);
+        var text =
+            $"👥 مجموعه {g.CustomerUsername}\n\n" +
+            $"💳 پلن: {g.PlanName ?? "—"} — " + (ended ? "⏰ تمام‌شده" : SubStatus(g.SubscriptionStatus)) + "\n" +
+            (g.SubscriptionStartsAt is null ? "" : $"تاریخ شروع پلن: {Fmt(g.SubscriptionStartsAt)}\n") +
+            (g.SubscriptionEndsAt is null ? "" : $"تاریخ پایان پلن: {Fmt(g.SubscriptionEndsAt)}\n") +
+            $"📅 رویدادهای برگزارشده در این دوره: {g.PeriodEventsHeld}\n" +
+            $"👥 ثبت‌نامی‌های این دوره: {g.PeriodConfirmedParticipants}";
 
+        var kb = new List<InlineKeyboardButton[]>();
+        kb.Add([InlineKeyboardButton.WithCallbackData(
+            $"🤖 کلاینت @{g.ClientBotUsername ?? "—"} {BotStatusEmoji(g.ClientBotStatus)}",
+            g.ClientBotId is null ? "noop" : $"botview:{g.AdminBotId}:c:{g.ClientBotId}")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData(
+            $"🤖 ادمین @{g.AdminBotUsername} {BotStatusEmoji(g.AdminBotStatus)}",
+            $"botview:{g.AdminBotId}:a:{g.AdminBotId}")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData("💳 اشتراک", $"sub:{g.AdminBotId}")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "botlist:0")]);
+
+        await EditAsync(chatId, messageId, text, new InlineKeyboardMarkup(kb));
+    }
+
+    private async Task ShowBotToggleAsync(long chatId, long messageId, Guid adminBotId, Guid botId)
+    {
+        var g = (await GetGroupsAsync()).FirstOrDefault(x => x.AdminBotId == adminBotId);
+        if (g is null)
+        {
+            await EditAsync(chatId, messageId, "مجموعه یافت نشد.", BackToGroupsKb());
+            return;
+        }
+
+        var isAdmin = botId == g.AdminBotId;
+        var username = isAdmin ? g.AdminBotUsername : g.ClientBotUsername;
+        var status = isAdmin ? g.AdminBotStatus : g.ClientBotStatus;
+        var active = status == BotInstanceStatus.Active;
+        var side = isAdmin ? "a" : "c";
+
+        var text = $"🤖 ربات @{username}\nوضعیت فعلی: " + (active ? "✅ فعال" : "⛔️ غیرفعال");
+        var kb = new InlineKeyboardMarkup([
+            [active
+                ? InlineKeyboardButton.WithCallbackData("⛔️ غیرفعال کن", $"tog:{adminBotId}:{side}:{botId}:0")
+                : InlineKeyboardButton.WithCallbackData("✅ فعال کن", $"tog:{adminBotId}:{side}:{botId}:1")],
+            [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{adminBotId}")],
+        ]);
+
+        await EditAsync(chatId, messageId, text, kb);
+    }
+
+    private async Task ToggleBotAsync(long chatId, long messageId, Guid adminBotId, Guid botId, BotInstanceStatus target)
+    {
+        var response = await api.PatchAsync($"api/platform/bots/{botId}/status",
+            JsonContent.Create(new { Status = (int)target }));
+        response.EnsureSuccessStatusCode();
+
+        var g = (await GetGroupsAsync()).First(x => x.AdminBotId == adminBotId);
+        var isAdmin = botId == g.AdminBotId;
+        var username = isAdmin ? g.AdminBotUsername : g.ClientBotUsername;
+        var side = isAdmin ? "a" : "c";
+        var nowActive = target == BotInstanceStatus.Active;
+
+        await EditAsync(chatId, messageId,
+            $"🤖 ربات @{username}\nوضعیت جدید: " + (nowActive ? "✅ فعال شد" : "⛔️ غیرفعال شد"),
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("↻ وضعیت فعلی", $"botview:{adminBotId}:{side}:{botId}")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{adminBotId}")],
+            ]));
+    }
+
+    private async Task ShowSubscriptionMenuAsync(long chatId, long messageId, Guid adminBotId)
+    {
+        var g = (await GetGroupsAsync()).FirstOrDefault(x => x.AdminBotId == adminBotId);
+        if (g is null)
+        {
+            await EditAsync(chatId, messageId, "مجموعه یافت نشد.", BackToGroupsKb());
+            return;
+        }
+
+        var text =
+            $"💳 اشتراک مجموعه {g.CustomerUsername}\n\n" +
+            $"پلن فعلی: {g.PlanName ?? "—"}\n" +
+            "وضعیت: " + (PlanEnded(g) ? "⏰ تمام‌شده" : SubStatus(g.SubscriptionStatus)) + "\n" +
+            (g.SubscriptionEndsAt is null ? "" : $"پایان دوره: {Fmt(g.SubscriptionEndsAt)}");
+
+        await EditAsync(chatId, messageId, text,
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("🔁 تمدید", $"renew:{g.AdminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("➕ افزایش اشتراک", $"adj:{g.AdminBotId}:up")],
+                [InlineKeyboardButton.WithCallbackData("➖ کاهش اشتراک", $"adj:{g.AdminBotId}:down")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{g.AdminBotId}")],
+            ]));
+    }
+
+    private async Task ShowRenewPlansAsync(long chatId, long messageId, Guid adminBotId)
+    {
+        var plans = await api.GetFromJsonAsync<List<PlanRowDto>>("api/platform/plans") ?? [];
+        var selectable = plans.Where(p => p.IsActive).ToList();
+
+        var kb = new List<InlineKeyboardButton[]>();
+        foreach (var p in selectable)
+        {
+            kb.Add([InlineKeyboardButton.WithCallbackData(
+                $"💳 {p.Name} — {Money(p.PriceRial)} / {p.BillingPeriodDays} روز", $"reu:{adminBotId}:{p.Code}")]);
+        }
+        kb.Add([InlineKeyboardButton.WithCallbackData("◀️ بازگشت", $"sub:{adminBotId}")]);
+
+        await EditAsync(chatId, messageId,
+            selectable.Count == 0 ? "پلن فعالی برای تمدید وجود ندارد." : "🔁 تمدید با کدام پلن؟",
+            new InlineKeyboardMarkup(kb));
+    }
+
+    private async Task RenewWithPlanAsync(long chatId, long messageId, Guid adminBotId, string planCode)
+    {
+        var response = await api.PostAsJsonAsync("api/platform/subscriptions",
+            new { BotInstanceId = adminBotId, PlanCode = planCode });
+        response.EnsureSuccessStatusCode();
+
+        var sub = await response.Content.ReadFromJsonAsync<SubscriptionDto>();
+
+        await EditAsync(chatId, messageId,
+            $"✅ تمدید شد: {sub?.PlanName}\nپایان دوره جدید: {Fmt(sub?.EndsAt)}",
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sub:{adminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{adminBotId}")],
+            ]));
+    }
+
+    private async Task ShowAdjustKindsAsync(long chatId, long messageId, Guid adminBotId, string direction)
+    {
+        var icon = direction == "up" ? "➕" : "➖";
+        await EditAsync(chatId, messageId,
+            $"{icon} کدام سهمیه را {(direction == "up" ? "افزایش" : "کاهش")} می‌دهید؟",
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("⏳ روز", $"adjk:{adminBotId}:{direction}:days")],
+                [InlineKeyboardButton.WithCallbackData("📅 تعداد رویداد", $"adjk:{adminBotId}:{direction}:events")],
+                [InlineKeyboardButton.WithCallbackData("👥 تعداد ثبت‌نامی", $"adjk:{adminBotId}:{direction}:participants")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت", $"sub:{adminBotId}")],
+            ]));
+    }
+
+    private async Task PromptForAmountAsync(long chatId, long messageId, Guid adminBotId, string direction, string kind)
+    {
+        var kindTitle = kind switch { "days" => "روز", "events" => "رویداد", _ => "ثبت‌نامی" };
+
+        session.Pending = new PendingAdjustment
+        {
+            AdminBotId = adminBotId,
+            Direction = direction,
+            Kind = kind,
+            ChatId = chatId,
+            PromptMessageId = messageId
+        };
+
+        await EditAsync(chatId, messageId,
+            direction == "up"
+                ? $"➕ تعداد {kindTitle} موردنظر برای افزایش را بفرست (فقط عدد):"
+                : $"➖ تعداد {kindTitle} موردنظر برای کاهش را بفرست (فقط عدد):",
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("✖️ انصراف", $"cxl:{adminBotId}")],
+            ]));
+    }
+
+    /// <summary>Applies the awaited numeric input to the quota endpoint.</summary>
+    private async Task ApplyPendingNumberAsync(long chatId, PendingAdjustment pending, string raw)
+    {
+        var amount = ParseFlexibleInt(raw);
+        session.Pending = null;
+
+        if (amount is null or <= 0)
+        {
             await bot.SendMessage(chatId,
-                $"🤖 {b.Name}\n👤 @{b.BotUsername} — مالک: {b.CustomerUsername}\nوضعیت: {state}",
-                replyMarkup: new InlineKeyboardMarkup([[toggle]]));
+                "⛔️ عدد نامعتبر است. برای شروع دوباره به منوی اشتراک برگرد.",
+                replyMarkup: new ReplyKeyboardRemove());
+            return;
+        }
+
+        var delta = pending.Direction == "up" ? amount.Value : -amount.Value;
+        var (days, events, participants) = pending.Kind switch
+        {
+            "days" => ((long)delta, 0L, 0L),
+            "events" => (0L, (long)delta, 0L),
+            _ => (0L, 0L, (long)delta)
+        };
+
+        var response = await api.PatchAsync(
+            $"api/platform/subscriptions/{pending.AdminBotId}/quota",
+            JsonContent.Create(new { DaysDelta = days, EventsDelta = events, ParticipantsDelta = participants }));
+        response.EnsureSuccessStatusCode();
+
+        var quota = await response.Content.ReadFromJsonAsync<SubscriptionQuotaDto>();
+        var kindTitle = pending.Kind switch { "days" => "روز", "events" => "رویداد", _ => "ثبت‌نامی" };
+
+        await EditAsync(chatId, pending.PromptMessageId,
+            (pending.Direction == "up" ? "✅ افزایش اعمال شد" : "✅ کاهش اعمال شد") +
+            $": {kindTitle} {amount.Value}\n" +
+            (quota is null ? "" : $"پایان دوره: {Fmt(quota.EndsAt)}"),
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sub:{pending.AdminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{pending.AdminBotId}")],
+            ]));
+    }
+
+    /// <summary>Lists every plan read-only with price/period details.</summary>
+    private async Task ShowPlansAsync(long chatId, long messageId)
+    {
+        var plans = await api.GetFromJsonAsync<List<PlanRowDto>>("api/platform/plans") ?? [];
+
+        var lines = plans.Select(p =>
+            $"{(p.IsActive ? "🟢" : "⚫️")} {p.Name} ({p.Code}) — {Money(p.PriceRial)} / {p.BillingPeriodDays} روز")
+            .ToList();
+
+        await EditAsync(chatId, messageId,
+            plans.Count == 0 ? "پلنی تعریف نشده است." : "💳 پلن‌ها:\n" + string.Join("\n", lines),
+            new InlineKeyboardMarkup([[InlineKeyboardButton.WithCallbackData("🏠 منو", "back:main")]]));
+    }
+
+    // ─── Helpers ────────────────────────────────────────────────────────────
+
+    /// <summary>Edits in place; falls back to delete+fresh-send when the edit fails (stale message).</summary>
+    private async Task EditAsync(long chatId, long messageId, string text, InlineKeyboardMarkup? replyMarkup)
+    {
+        try
+        {
+            await bot.EditMessageText(chatId, (int)messageId, text, replyMarkup: replyMarkup);
+        }
+        catch
+        {
+            try
+            {
+                await bot.DeleteMessage(chatId, (int)messageId);
+            }
+            catch
+            {
+                // Stale/deleted message — ignore, send a fresh one.
+            }
+            await bot.SendMessage(chatId, text, replyMarkup: replyMarkup);
         }
     }
 
-    /// <summary>Lists plans incl. Free/Trial so the owner sees full feature control surfaces.</summary>
-    private async Task ListPlansAsync(long chatId)
+    private async Task<List<BotGroupOverviewDto>> GetGroupsAsync()
     {
-        // Plans listing endpoint is part of the API surface; rendered read-only here.
-        await bot.SendMessage(chatId,
-            "💳 مدیریت پلن‌ها از طریق Swagger/API:\nPOST /api/platform/plans\nPATCH /api/platform/plans/{id}\nPATCH /api/platform/plans/{id}/features/{key}");
+        return await api.GetFromJsonAsync<List<BotGroupOverviewDto>>("api/platform/bots/overview") ?? [];
+    }
+
+    private static InlineKeyboardMarkup BackToGroupsKb() =>
+        new([[InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "botlist:0")]]);
+
+    private static bool PlanEnded(BotGroupOverviewDto g) =>
+        (g.SubscriptionEndsAt is { } t && t <= DateTimeOffset.UtcNow) ||
+        g.SubscriptionStatus == SubscriptionStatus.Expired;
+
+    private static string StatusEmoji(BotGroupOverviewDto g, HashSet<Guid> ended) =>
+        g.AdminBotStatus == BotInstanceStatus.Deactivated ? "🔴"
+        : ended.Contains(g.AdminBotId) ? "⏰"
+        : "🟢";
+
+    private static string SubStatus(SubscriptionStatus? status) => status switch
+    {
+        SubscriptionStatus.Active => "🟢 فعال",
+        SubscriptionStatus.GracePeriod => "🟡 دوره مهلت",
+        SubscriptionStatus.Expired => "🔴 منقضی",
+        SubscriptionStatus.Disabled => "⚫️ غیرفعال",
+        _ => "—"
+    };
+
+    private static string BotStatusEmoji(BotInstanceStatus? status) =>
+        status == BotInstanceStatus.Active ? "✅" : "⛔️";
+
+    private static string Fmt(DateTimeOffset? t)
+    {
+        if (t is null) return "—";
+        var cal = new System.Globalization.PersianCalendar();
+        var local = t.Value.LocalDateTime;
+        return $"{cal.GetYear(local):0000}/{cal.GetMonth(local):00}/{cal.GetDayOfMonth(local):00}";
+    }
+
+    private static string Money(long rial) => rial.ToString("N0");
+
+    /// <summary>Parses Latin AND Persian/Arabic digits into a long.</summary>
+    private static long? ParseFlexibleInt(string raw)
+    {
+        var sb = new StringBuilder();
+        foreach (var ch in raw.Trim())
+        {
+            sb.Append(ch switch
+            {
+                >= '۰' and <= '۹' => (char)('0' + (ch - '۰')),
+                >= '٠' and <= '٩' => (char)('0' + (ch - '٠')),
+                _ => ch
+            });
+        }
+        return long.TryParse(sb.ToString(), out var value) ? value : null;
     }
 }
 
-
-
-
+/// <summary>Minimal plan projection for owner-bot menus (mirrors PlanWithFeaturesDto JSON).</summary>
+public sealed record PlanRowDto(
+    Guid Id,
+    string Name,
+    string Code,
+    long PriceRial,
+    int BillingPeriodDays,
+    PlanType Type,
+    bool IsActive);

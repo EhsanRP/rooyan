@@ -34,6 +34,21 @@ public class Subscription : BaseEntity, ITenantScoped
     /// <summary>UTC moment grace period finishes and the bot expires.</summary>
     public DateTimeOffset GraceEndsAt { get; set; }
 
+    // ─── Owner-managed quota adjustments (owner-bot "increase/decrease") ─────
+    // Stored as SIGNED adjustments on TOP of the plan's own limits; EndsAt and
+    // GraceEndsAt are physically shifted when ExtraDays changes, so every gate
+    // that reads the window sees the day-extension automatically.
+
+    /// <summary>Extra days added by the platform owner to THIS subscription row
+    /// (shifts EndsAt/GraceEndsAt; reset to zero on renewal with a new plan).</summary>
+    public int ExtraDays { get; set; }
+
+    /// <summary>Extra events quota added on top of MaxEventsPerPeriod.</summary>
+    public int ExtraEvents { get; set; }
+
+    /// <summary>Extra confirmed-registration slots added on top of MaxTotalParticipants.</summary>
+    public int ExtraParticipants { get; set; }
+
     // Navigation ------------------------------------------------------------
 
     /// <summary>Subscribed plan navigation.</summary>

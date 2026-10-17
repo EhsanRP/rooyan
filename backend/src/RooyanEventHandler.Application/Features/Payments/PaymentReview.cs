@@ -38,7 +38,8 @@ public sealed record PaymentReviewResult(Guid PaymentId, PaymentStatus Status);
 public sealed class PaymentReviewHandlers(
     IAppDbContext db,
     ICurrentContext ctx,
-    IDateTime now) :
+    IDateTime now,
+    IFeatureLimitService features) :
     IRequestHandler<ApprovePaymentCommand, PaymentReviewResult>,
     IRequestHandler<RejectPaymentCommand, PaymentReviewResult>
 {
@@ -55,6 +56,10 @@ public sealed class PaymentReviewHandlers(
     {
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
         AdminGuard.EnsureBotAdmin(ctx);
+
+        // Expiry = the customer reviews no more receipts (participants of
+        // ongoing events keep registering — see StartRegistration).
+        await features.EnsureBotWritableAsync(botId, ct);
 
         var adminId = Guid.Parse(ctx.ActorId!);
 

@@ -70,6 +70,13 @@ public interface IFeatureLimitService
     Task EnsureBotWritableAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Registration-flow gate: blocks ONLY when the owner manually deactivated
+    /// the bot. Subscription expiry/grace intentionally passes through so
+    /// participants of ongoing events keep registering (owner decision).
+    /// </summary>
+    Task EnsureRegistrationAllowedAsync(Guid botInstanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Proactive status probe for bots: returns the code the gates <i>would</i>
     /// throw (<c>BotDeactivated</c> / <c>SubscriptionExpired</c> /
     /// <c>SubscriptionGracePeriod</c> when <paramref name="forCreate"/>),

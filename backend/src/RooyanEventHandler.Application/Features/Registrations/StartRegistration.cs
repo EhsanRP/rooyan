@@ -67,8 +67,10 @@ public sealed class StartRegistrationHandler(
     {
         var botId = ctx.BotInstanceId ?? throw new ForbiddenException("Bot credential required.");
 
-        // Expired/deactivated bots are read-only (spec §18).
-        await features.EnsureBotWritableAsync(botId, ct);
+        // Registrations of ONGOING events keep working after subscription expiry —
+        // only the owner's manual kill-switch stops them (expiry gates the ADMIN's
+        // receipt confirmations instead, see PaymentReview).
+        await features.EnsureRegistrationAllowedAsync(botId, ct);
 
         // Resolve the effective BotInstanceId for client bots (events stored under admin bot).
         var effectiveBotId = await ResolveEventBotIdAsync(botId, ct);
