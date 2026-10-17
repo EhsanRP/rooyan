@@ -47,15 +47,36 @@ builder.Services.AddSingleton<OwnerSession>();
 builder.Services.AddSingleton<ITelegramBotClient>(sp =>
     new TelegramBotClient(builder.Configuration["Telegram:BotToken"]
                           ?? throw new InvalidOperationException("Telegram:BotToken missing")));
-builder.Services.AddSingleton<OwnerMenuHandler>();
+builder.Services.AddSingleton<OwnerMenuHandler>(sp =>
+    new OwnerMenuHandler(
+        sp.GetRequiredService<ITelegramBotClient>(),
+        // Resolve the NAMED client — the default HttpClient registered by
+        // AddHttpClient has no BaseAddress and breaks every callback.
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient("api"),
+        sp.GetRequiredService<OwnerSession>(),
+        sp.GetRequiredService<IConfiguration>(),
+        sp.GetRequiredService<ILogger<OwnerMenuHandler>>()));
 builder.Services.AddHostedService<LoginAndPollingService>();
 
 var app = builder.Build();
 
 // Webhook receiver (production mode only) — same contract as the other bots.
+// Guarded by Telegram's secret_token: only deliveries carrying the matching
+// X-Telegram-Bot-Api-Secret-Token header are accepted. Fail-closed: without a
+// configured secret every delivery is rejected.
+var webhookSecret = builder.Configuration["Telegram:Webhook:SecretToken"];
+
 app.MapPost("/webhook", async (HttpRequest request, OwnerMenuHandler handler,
     ILogger<Program> logger) =>
 {
+    if (string.IsNullOrEmpty(webhookSecret) ||
+        !string.Equals(request.Headers["X-Telegram-Bot-Api-Secret-Token"].FirstOrDefault(),
+            webhookSecret, StringComparison.Ordinal))
+    {
+        logger.LogWarning("Webhook rejected: missing or invalid secret token");
+        return Results.Unauthorized();
+    }
+
     try
     {
         var update = await request.ReadFromJsonAsync<Telegram.Bot.Types.Update>();
@@ -97,7 +118,8 @@ public sealed class LoginAndPollingService(
         using var scope = services.CreateScope();
         var httpFactory = scope.ServiceProvider.GetRequiredService<IHttpClientFactory>();
         var session = scope.ServiceProvider.GetRequiredService<OwnerSession>();
-        var handler = new OwnerMenuHandler(bot, httpFactory.CreateClient("api"), session, configuration);
+        var handler = ActivatorUtilities.CreateInstance<OwnerMenuHandler>(scope.ServiceProvider,
+            bot, httpFactory.CreateClient("api"), session, configuration);
 
         // Login loop until the backend is reachable.
         while (!ct.IsCancellationRequested)
@@ -118,8 +140,25 @@ public sealed class LoginAndPollingService(
         // the /webhook endpoint; anything else = long polling.
         if (string.Equals(configuration["Bot:Mode"], "Webhook", StringComparison.OrdinalIgnoreCase))
         {
-            var url = $"{configuration["Bot:BaseUrl"]}/webhook";
-            await bot.SetWebhook(url, dropPendingUpdates: true, cancellationToken: ct);
+            // Production webhook contract: both knobs are mandatory — the
+            // receiver fails closed without the secret, and the public URL
+            // must be explicit (spec §16: this bot holds platform power).
+            var baseUrl = configuration["Bot:BaseUrl"];
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                throw new InvalidOperationException(
+                    "Bot:BaseUrl must be set to the public https URL when Bot:Mode=Webhook.");
+            }
+
+            var secret = configuration["Telegram:Webhook:SecretToken"];
+            if (string.IsNullOrWhiteSpace(secret))
+            {
+                throw new InvalidOperationException(
+                    "Telegram:Webhook:SecretToken must be set when Bot:Mode=Webhook (receiver rejects unauthenticated deliveries).");
+            }
+
+            var url = $"{baseUrl.TrimEnd('/')}/webhook";
+            await bot.SetWebhook(url, dropPendingUpdates: true, secretToken: secret, cancellationToken: ct);
             logger.LogInformation("Owner bot WEBHOOK registered at {Url}", url);
             return; // updates arrive via the HTTP endpoint
         }
@@ -135,7 +174,8 @@ public sealed class LoginAndPollingService(
 }
 
 /// <summary>Menu flow implementation: bots → status; plans → features; subscriptions.</summary>
-public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, OwnerSession session, IConfiguration config)
+public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, OwnerSession session, IConfiguration config,
+    Microsoft.Extensions.Logging.ILogger<OwnerMenuHandler> logger)
 {
     /// <summary>Authenticates against /api/auth/login with configured credentials.</summary>
     public async Task LoginAsync(CancellationToken ct)
@@ -225,6 +265,7 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "Owner bot callback {Data} failed", cb.Data);
             await bot.AnswerCallbackQuery(cb.Id, "خطا در اجرای دستور");
             await bot.SendMessage(chatId, $"⛔️ {ex.Message}");
         }

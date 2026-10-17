@@ -62,15 +62,18 @@ public sealed class CreatePersonalDiscountHandler(
         Common.AdminGuard.EnsureBotAdmin(ctx);
 
         var byTelegram = request.TelegramUserId is not null && request.TelegramUserId.Value > 0;
-        var username = request.Username?.TrimStart('@');
+        var username = request.Username?.Trim().TrimStart('@');
 
         var clientBotIds = ClientBotResolver.GetClientBotIds(db, botId);
 
+        // Telegram usernames are case-insensitive: compare lowered on both sides.
+        // Username may be null on old rows — guard before lowering (InMemory evaluates locally).
+        var lowered = username?.ToLowerInvariant();
         var user = await db.BotUsers.FirstOrDefaultAsync(u =>
             clientBotIds.Contains(u.BotInstanceId) && u.DeletedAt == null &&
             (byTelegram
                 ? u.TelegramUserId == request.TelegramUserId!.Value
-                : u.Username == username), ct);
+                : u.Username != null && u.Username.ToLower() == lowered), ct);
 
         if (user is null)
         {

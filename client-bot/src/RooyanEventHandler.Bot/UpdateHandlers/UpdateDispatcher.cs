@@ -116,16 +116,16 @@ public sealed class UpdateDispatcher(
 
             case FlowStep.CompanionName when text.Length > 0:
             {
-                // One line holds BOTH names ("نگار عمرانی"): last token = last name.
-                // A single token leaves LastName empty and the backend validator
-                // rejects the whole registration, so re-prompt instead of failing late.
-                var (first, lastName) = Ui.SplitFullName(text);
-                if (lastName is null)
-                {
-                    await SendAsync(chatId, S("companion_name_bad"), CancelKeyboard());
-                    break;
-                }
-                c.Companions.Add(new ParticipantInputDto(first, lastName, string.Empty));
+                c.CompanionDraftFirstName = text.Trim();
+                c.Step = FlowStep.CompanionLastName;
+                await SendAsync(chatId, S("companion_lastname", c.Companions.Count + 1), CancelKeyboard());
+                break;
+            }
+
+            case FlowStep.CompanionLastName when text.Length > 0:
+            {
+                c.Companions.Add(new ParticipantInputDto(c.CompanionDraftFirstName, text.Trim(), string.Empty));
+                c.CompanionDraftFirstName = string.Empty;
                 c.Step = FlowStep.CompanionPhone;
                 await SendAsync(chatId, S("companion_phone", c.Companions.Count), CancelKeyboard());
                 break;

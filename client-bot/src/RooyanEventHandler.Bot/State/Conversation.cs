@@ -31,6 +31,9 @@ public sealed class Conversation
     /// <summary>How many companions the user declared.</summary>
     public int ExpectedCompanions { get; set; }
 
+    /// <summary>Draft first name of the companion currently being entered.</summary>
+    public string CompanionDraftFirstName { get; set; } = string.Empty;
+
     /// <summary>Current page of the user's event list (server-side pagination).</summary>
     public int EventsPage { get; set; } = 1;
 
@@ -64,6 +67,9 @@ public enum FlowStep
 
     /// <summary>Awaiting companion name line.</summary>
     CompanionName,
+
+    /// <summary>Awaiting companion last name.</summary>
+    CompanionLastName,
 
     /// <summary>Awaiting companion phone.</summary>
     CompanionPhone,

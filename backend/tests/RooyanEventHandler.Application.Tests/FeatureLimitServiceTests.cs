@@ -208,6 +208,25 @@ public sealed class FeatureLimitServiceTests : IDisposable
         Assert.Equal(9, limit.LimitValue);
     }
 
+    [Fact]
+    public async Task PeriodStart_PicksStartsAt_OfLatestEndsAt_WhenMultipleActive()
+    {
+        var earlyStart = DateTimeOffset.UtcNow.AddDays(-20);
+        SeedSubscription(_botId, SubscriptionStatus.Active,
+            earlyStart, DateTimeOffset.UtcNow.AddDays(1),
+            (FeatureKeys.MaxActiveEvents, true, 2));
+        var lateStart = DateTimeOffset.UtcNow.AddDays(-5);
+        SeedSubscription(_botId, SubscriptionStatus.Active,
+            lateStart, DateTimeOffset.UtcNow.AddDays(9),
+            (FeatureKeys.MaxActiveEvents, true, 9));
+
+        var svc = new FeatureLimitService(_db, LimitsOn);
+
+        // Renewal semantics: the newest subscription row defines the period.
+        Assert.Equal(lateStart.ToUnixTimeSeconds(),
+            (await svc.GetCurrentPeriodStartAsync(_botId))!.Value.ToUnixTimeSeconds());
+    }
+
     // ─── EnsureWithinLimitAsync ─────────────────────────────────────────
 
     [Fact]

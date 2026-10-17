@@ -97,6 +97,7 @@ public sealed partial class AdminDispatcher(
         "BotDeactivated" => S("err_bot_deactivated"),
         "CapacityBelowConfirmed" => S("err_capacity_below"),
         "GuideLimitReached" => S("err_guide_limit"),
+        "NotFound" => S("err_not_found"),
         _ => S("api_error")
     };
 
