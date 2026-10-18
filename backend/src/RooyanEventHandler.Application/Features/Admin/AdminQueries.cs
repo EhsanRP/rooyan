@@ -54,7 +54,19 @@ public sealed class ListPendingPaymentsHandler(IAppDbContext db, ICurrentContext
                           u.TelegramUserId,
                           p.SubmittedAt ?? p.CreatedAt,
                           db.ReceiptSubmissions.Where(s => s.PaymentId == p.Id && s.DeletedAt == null)
-                              .Sum(s => s.Files.Count)))
+                              .Sum(s => s.Files.Count),
+                          // Spec §12 upgrade: the admin must see WHO the payment covers
+                          // (leader + companions) before approving money.
+                          db.RegistrationParticipants.Count(rp => rp.RegistrationId == r.Id),
+                          db.RegistrationParticipants
+                              .Where(rp => rp.RegistrationId == r.Id && rp.IsMain)
+                              .Select(rp => (rp.Person.FirstName + " " + rp.Person.LastName).Trim())
+                              .FirstOrDefault() ?? "",
+                          db.RegistrationParticipants
+                              .Where(rp => rp.RegistrationId == r.Id && !rp.IsMain)
+                              .OrderBy(rp => rp.Position)
+                              .Select(rp => (rp.Person.FirstName + " " + rp.Person.LastName).Trim())
+                              .ToArray()))
             .Take(50)
             .ToListAsync(ct);
     }

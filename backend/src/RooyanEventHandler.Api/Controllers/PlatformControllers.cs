@@ -183,3 +183,41 @@ public sealed class PlatformAdminsController(IMediator mediator) : ControllerBas
         => Ok(await mediator.Send(new ListPlatformAdminsQuery(), ct));
 }
 
+
+/// <summary>Platform-owner identities that may use the Service Ownership Bot
+/// (owner-bot settings → owner admins menu, spec §16).</summary>
+[ApiController]
+[Route("api/platform/owners")]
+[Authorize(Policy = "PlatformScope")]
+public sealed class PlatformOwnersController(IMediator mediator) : ControllerBase
+{
+    /// <summary>Lists every platform owner (active first) for the owner-bot menu.</summary>
+    /// <param name="ct">Cancellation.</param>
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<PlatformOwnerDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(CancellationToken ct)
+        => Ok(await mediator.Send(new ListPlatformOwnersQuery(), ct));
+
+    /// <summary>Creates an owner when missing or refreshes/re-activates an existing one.</summary>
+    /// <param name="request">Owner profile.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpPost]
+    [ProducesResponseType(typeof(PlatformOwnerDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Upsert([FromBody] UpsertPlatformOwnerRequest request, CancellationToken ct)
+        => Ok(await mediator.Send(new UpsertPlatformOwnerCommand
+        {
+            TelegramUserId = request.TelegramUserId,
+            Username = request.Username,
+            DisplayName = request.DisplayName
+        }, ct));
+
+    /// <summary>Activates/deactivates an owner; refuses the last active one.</summary>
+    /// <param name="id">Owner row id.</param>
+    /// <param name="request">Target state.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpPatch("{id:guid}")]
+    [ProducesResponseType(typeof(PlatformOwnerDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetActive(Guid id, [FromBody] SetPlatformOwnerRequest request, CancellationToken ct)
+        => Ok(await mediator.Send(new SetPlatformOwnerActiveCommand(id, request.IsActive), ct));
+}
+

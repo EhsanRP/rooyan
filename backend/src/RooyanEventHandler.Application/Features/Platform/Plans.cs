@@ -251,6 +251,44 @@ public sealed class CreateSubscriptionHandler(
 
         bot.Status = BotInstanceStatus.Active; // renewal reactivates (spec §18)
 
+        // Paired client bots live off the admin's subscription lifecycle
+        // (provisioning gave each its own row, and the lifecycle worker deactivates
+        // EACH bot whose OWN row expires). Renewing the admin must therefore
+        // re-sync every paired client: close its stale row, mirror the new
+        // subscription window, and clear the deactivated flag — otherwise a
+        // renewed group stays half-red (admin green, client red).
+        var clients = await db.BotInstances
+            .Where(b => b.AdminBotInstanceId == bot.Id && b.DeletedAt == null)
+            .ToListAsync(ct);
+
+        foreach (var client in clients)
+        {
+            var clientCurrent = await db.Subscriptions
+                .Where(s => s.BotInstanceId == client.Id &&
+                            (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod))
+                .ToListAsync(ct);
+            foreach (var clientSub in clientCurrent)
+            {
+                clientSub.Status = SubscriptionStatus.Expired;
+                clientSub.EndsAt = now.UtcNow;
+            }
+
+            db.Subscriptions.Add(new Subscription
+            {
+                BotInstanceId = client.Id,
+                PlanId = plan.Id,
+                Status = SubscriptionStatus.Active,
+                StartsAt = subscription.StartsAt,
+                EndsAt = subscription.EndsAt,
+                GraceEndsAt = subscription.GraceEndsAt
+            });
+
+            client.Status = BotInstanceStatus.Active;
+
+            AuditWriter.Add(db, now.UtcNow, client.Id, ctx.ActorType, ctx.ActorId,
+                "Platform.CreateSubscription.SyncClient", "Subscription", subscription.Id, success: true);
+        }
+
         AuditWriter.Add(db, now.UtcNow, bot.Id, ctx.ActorType, ctx.ActorId,
             "Platform.CreateSubscription", "Subscription", subscription.Id, success: true);
 

@@ -28,6 +28,13 @@ public sealed record RegistrationStatusDto(
     Guid? InvoiceId,
     DateTimeOffset? InvoiceExpiresAt);
 
+/// <summary>One attendee of ONE registration, main (leader) first — used by the
+/// client bot's "my events" companion list.</summary>
+public sealed record RegistrationParticipantDto(
+    string FirstName,
+    string LastName,
+    bool IsMain);
+
 /// <summary>User applies an optional discount at the DiscountOptional step.</summary>
 public sealed record ApplyDiscountRequest(string Code);
 

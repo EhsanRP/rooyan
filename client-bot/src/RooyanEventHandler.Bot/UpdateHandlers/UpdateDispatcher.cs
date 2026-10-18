@@ -776,11 +776,22 @@ public sealed class UpdateDispatcher(
     }
 
     /// <summary>
-    /// Same event detail screen as everywhere else, EXCLUDING price and capacity
-    /// (owner requirement for the attended-events view).
+    /// Attended-event card WITHOUT price/capacity (owner requirement) plus the
+    /// WHO: leader + companion names of the user's own registration (spec §16).
+    /// String heads straight for the latest requirement: buttons carry only the
+    /// eventId (≤64 bytes) and the registration is re-resolved from the mine list.
     /// </summary>
     private async Task ShowMyEventDetailAsync(long chatId, Guid eventId)
     {
+        var mine = await api.GetAsync<List<RooyanEventHandler.Contracts.Events.MyEventDto>>("api/events/mine",
+            actorTelegramId: chatId) ?? [];
+        var mineRow = mine.FirstOrDefault(m => m.EventId == eventId);
+        if (mineRow is null)
+        {
+            await bot.SendMessage(chatId, S("event_missing"));
+            return;
+        }
+
         var e = await api.GetAsync<EventDetailDto>($"api/events/{eventId}");
         if (e is null)
         {
@@ -788,17 +799,22 @@ public sealed class UpdateDispatcher(
             return;
         }
 
-        var status = e.IsRegistrationOpen ? S("open_registration") : $"🔴 {Ui.ReasonText(e.UnavailableReason)}";
+        var participants = await api.GetAsync<List<RooyanEventHandler.Contracts.Registrations.RegistrationParticipantDto>>(
+            $"api/registrations/{mineRow.RegistrationId}/participants", actorTelegramId: chatId) ?? [];
+        var leader = participants.FirstOrDefault(p => p.IsMain);
+        var companions = participants.Where(p => !p.IsMain)
+            .Select(p => $"{p.FirstName} {p.LastName}".Trim())
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .ToList();
 
         var details = $"""
                        📅 {e.Name}
-
-                       {e.DescriptionText}
                        ─────────────
                        🗓 {e.DateText} — ساعت {e.TimeText}
                        📍 {e.LocationText}
                        ─────────────
-                       {status}
+                       {S("my_event_leader", ((leader?.FirstName ?? "") + " " + (leader?.LastName ?? "")).Trim())}
+                       {S("my_event_companions", companions.Count == 0 ? S("my_event_no_companions") : string.Join(" ، ", companions))}
                        """;
 
         foreach (var g in e.Guides)

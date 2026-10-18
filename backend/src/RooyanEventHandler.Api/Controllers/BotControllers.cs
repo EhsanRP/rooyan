@@ -48,6 +48,15 @@ public sealed class RegistrationsController(IMediator mediator) : ControllerBase
     [ProducesResponseType(typeof(InvoiceCreatedResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> Confirm([FromBody] ConfirmRegistrationCommand command, CancellationToken ct)
         => Ok(await mediator.Send(command, ct));
+
+    /// <summary>Lists the attendees (leader + companions) of one registration —
+    /// the client bot's "my events" companion list.</summary>
+    /// <param name="id">Registration id.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpGet("{id:guid}/participants")]
+    [ProducesResponseType(typeof(IReadOnlyList<RegistrationParticipantDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Participants(Guid id, CancellationToken ct)
+        => Ok(await mediator.Send(new ListRegistrationParticipantsQuery(id), ct));
 }
 
 /// <summary>Payment review endpoints for admins of the tenant bot.</summary>

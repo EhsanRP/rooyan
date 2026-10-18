@@ -59,6 +59,9 @@
   "menu_my_events": "🗓 رویدادهای من",
   "my_events_none": "هنوز در رویدادی شرکت نکرده‌اید.",
   "my_events_title": "🗓 رویدادهای شما:",
+  "my_event_leader": "👤 سرگروه: {0}",
+  "my_event_companions": "👥 همراه‌ها: {0}",
+  "my_event_no_companions": "ندارد",
   "event_full": "⛔️ این رویداد پر است و امکان ثبت‌نام وجود ندارد.",
   "event_cancelled": "⛔️ این رویداد لغو شده است.",
   "event_completed": "⛔️ این رویداد به پایان رسیده است."

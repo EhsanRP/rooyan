@@ -55,7 +55,54 @@ public sealed class DatabaseSeeder(
     public async Task SeedAsync(IConfiguration configuration)
     {
         await EnsureAdminAsync(configuration);
+        await EnsurePlatformOwnersAsync(); // first: clean tracker before plan-repair churn
         await EnsurePlansAsync();
+    }
+
+    /// <summary>Initial platform owners of the Service Ownership Bot (Telegram id → profile).</summary>
+    /// <remarks>Create-if-missing like UNLIM: rows are NEVER repaired afterwards.</remarks>
+    private static readonly (long TelegramUserId, string Username, string DisplayName)[] SeedOwners =
+    [
+        (8870350101, "Rouyan_support", "پشتیبانی رویان"),
+        (597797446, "Lockhid", "Lockhid")
+    ];
+
+    /// <summary>Creates the seeded platform owners if their Telegram id is absent.
+    /// Never rethrows: a broken store must not block a deployment boot.</summary>
+    private async Task EnsurePlatformOwnersAsync()
+    {
+        try
+        {
+            var existing = await db.PlatformOwners
+                .Where(o => SeedOwners.Select(s => s.TelegramUserId).Contains(o.TelegramUserId))
+                .Select(o => o.TelegramUserId)
+                .ToListAsync();
+
+            var missing = SeedOwners.Where(s => !existing.Contains(s.TelegramUserId));
+            var added = 0;
+
+            foreach (var (telegramUserId, username, displayName) in missing)
+            {
+                db.PlatformOwners.Add(new PlatformOwner
+                {
+                    TelegramUserId = telegramUserId,
+                    Username = username,
+                    DisplayName = displayName,
+                    IsActive = true
+                });
+                added++;
+            }
+
+            if (added > 0)
+            {
+                await db.SaveChangesAsync();
+                logger.LogInformation("Seeded {Count} platform owners", added);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Platform owner seeding failed — skipped");
+        }
     }
 
     /// <summary>Creates the initial platform admin if missing.</summary>

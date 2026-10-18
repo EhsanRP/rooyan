@@ -88,7 +88,7 @@ public sealed class AdminConversationStoreTests
         c.DraftName = "Concert";
         c.PayCache.Add(new RooyanEventHandler.Contracts.Admin.PendingPaymentDto(
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "E", 1000,
-            "payer", 1, DateTimeOffset.UtcNow, 2));
+            "payer", 1, DateTimeOffset.UtcNow, 2, 3, "leader", ["c1", "c2"]));
 
         store.Clear(300);
         var fresh = store.For(300);

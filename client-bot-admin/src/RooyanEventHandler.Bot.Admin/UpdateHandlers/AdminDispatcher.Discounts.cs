@@ -143,16 +143,28 @@ public sealed partial class AdminDispatcher
         else
         {
             var byTelegram = long.TryParse(c.DiscTarget, out var tgId);
-            await api.PostAsync<object>("api/discounts/personal",
-                new
-                {
-                    TelegramUserId = byTelegram ? tgId : (long?)null,
-                    Username = byTelegram ? null : c.DiscTarget,
-                    Code = c.DiscCode,
-                    DiscountType = c.DiscIsPercent ? 0 : 1,
-                    Value = c.DiscValue
-                },
-                actorTelegramId: chatId, isAdmin: true);
+            try
+            {
+                await api.PostAsync<object>("api/discounts/personal",
+                    new
+                    {
+                        TelegramUserId = byTelegram ? tgId : (long?)null,
+                        Username = byTelegram ? null : c.DiscTarget,
+                        Code = c.DiscCode,
+                        DiscountType = c.DiscIsPercent ? 0 : 1,
+                        Value = c.DiscValue
+                    },
+                    actorTelegramId: chatId, isAdmin: true);
+            }
+            catch (AdminApiException ex) when (ex.Status == 404)
+            {
+                // Owner requirement: explain WHY the target user was not found
+                // (no BotUser → the person never started the tenant's client bot).
+                conversations.Clear(chatId);
+                await bot.SendMessage(chatId, S("disc_target_missing"));
+                await ShowMainMenuAsync(chatId);
+                return;
+            }
         }
 
         conversations.Clear(chatId);

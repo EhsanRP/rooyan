@@ -33,8 +33,9 @@ public sealed partial class AdminDispatcher
 
         foreach (var (p, i) in pending.Select((p, i) => (p, i)))
         {
+            var companionText = p.CompanionNames.Length == 0 ? "ندارد" : string.Join(" ، ", p.CompanionNames);
             var card = S("pay_item", i + 1, p.PayerName, p.EventName,
-                Ui.FormatPrice(p.Amount), p.ReceiptFileCount);
+                Ui.FormatPrice(p.Amount), p.ParticipantCount, p.MainParticipantName, companionText, p.ReceiptFileCount);
             var markup = new InlineKeyboardMarkup([
                 [InlineKeyboardButton.WithCallbackData(S("pay_approve_btn"), $"payok:{i}"),
                  InlineKeyboardButton.WithCallbackData(S("pay_reject_btn"), $"payrej:{i}")]

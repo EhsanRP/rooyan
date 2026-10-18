@@ -95,17 +95,36 @@ app.MapPost("/webhook", async (HttpRequest request, OwnerMenuHandler handler,
 
 app.Run();
 
-/// <summary>Holds the platform JWT and authorized owner ids.</summary>
+/// <summary>Holds the platform JWT, the owner allow-list cache, and open inputs.</summary>
 public sealed class OwnerSession
 {
     /// <summary>Bearer token obtained from /api/auth/login.</summary>
     public string? AccessToken { get; set; }
 
-    /// <summary>Telegram user ids allowed to use this bot.</summary>
-    public HashSet<long> AuthorizedOwners { get; } = [];
+    /// <summary>Cached ACTIVE platform owners (allow-list for every update).</summary>
+    public List<PlatformOwnerDto>? Owners { get; set; }
+
+    /// <summary>When the owner list was refreshed (TTL-gated re-fetch).</summary>
+    public DateTimeOffset OwnersFetchedAt { get; set; }
 
     /// <summary>Active free-text input (numeric quota amount) the owner must send.</summary>
     public PendingAdjustment? Pending { get; set; }
+
+    /// <summary>Active settings → owner-admins invite wizard (id → username).</summary>
+    public PendingOwnerInvite? PendingOwnerInvite { get; set; }
+}
+
+/// <summary>State of the "add platform owner" wizard inside the settings menu.</summary>
+public sealed class PendingOwnerInvite
+{
+    /// <summary>Chat that is answering the wizard.</summary>
+    public required long ChatId { get; init; }
+
+    /// <summary>Message id of the wizard prompt (for edit-in-place results).</summary>
+    public required long PromptMessageId { get; init; }
+
+    /// <summary>Parsed Telegram id once step 1 is accepted (null while awaiting it).</summary>
+    public long? TelegramUserId { get; set; }
 }
 
 /// <summary>State of one awaited numeric quota input.</summary>
@@ -225,18 +244,34 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         var chatId = update.Message?.Chat.Id ?? update.CallbackQuery!.Message!.Chat.Id;
         var telegramId = update.Message?.From?.Id ?? update.CallbackQuery!.From.Id;
 
-        if (!session.AuthorizedOwners.Contains(telegramId))
+        // Owner access control (spec §16): only ACTIVE PlatformOwner rows may use
+        // this bot. Platform-scoped mutations are too powerful for open access.
+        if (!await IsAuthorizedOwnerAsync(telegramId))
         {
-            // Allow-list check happens server-side on first data call; we simply proceed —
-            // all API calls carry the platform JWT and the backend authorizes them.
-            session.AuthorizedOwners.Add(telegramId);
+            if (update.CallbackQuery is { } denied)
+            {
+                await bot.AnswerCallbackQuery(denied.Id, "⛔️ دسترسی ندارید", showAlert: true);
+            }
+            else
+            {
+                await bot.SendMessage(chatId, "⛔️ این ربات مخصوص مدیران پلتفرم است.");
+            }
+            return;
+        }
+
+        // Pending OWNER-INVITE input (settings → owner admins → add) comes first.
+        if (update.Message?.Text is { } ownerInviteText && session.PendingOwnerInvite is { } invite &&
+            invite.ChatId == chatId)
+        {
+            await HandlePendingOwnerInviteAsync(chatId, ownerInviteText.Trim());
+            return;
         }
 
         // Numeric quota input wins over the menu flow while it is pending.
-        if (update.Message?.Text is { } text && session.Pending is { } pending &&
-            pending.ChatId == chatId && text is not "/cancel")
+        if (update.Message?.Text is { } pendingText && session.Pending is { } pending &&
+            pending.ChatId == chatId && pendingText is not "/cancel")
         {
-            await ApplyPendingNumberAsync(chatId, pending, text.Trim());
+            await ApplyPendingNumberAsync(chatId, pending, pendingText.Trim());
             return;
         }
 
@@ -253,9 +288,16 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             return;
         }
 
+        if (update.Message?.Text is "⚙️ تنظیمات")
+        {
+            await ShowSettingsMenuAsync(chatId, messageId: null);
+            return;
+        }
+
         if (update.Message?.Text is "/start" or "/menu" or "/cancel")
         {
             session.Pending = null; // any menu command cancels an open input
+            session.PendingOwnerInvite = null;
             await ShowMainMenuAsync(chatId);
             return;
         }
@@ -266,7 +308,7 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         }
     }
 
-    private static ReplyKeyboardMarkup BottomMenu => new([["🤖 مشتریان", "💳 پلن‌ها"]])
+    private static ReplyKeyboardMarkup BottomMenu => new([["🤖 مشتریان", "💳 پلن‌ها"], ["⚙️ تنظیمات"]])
     {
         ResizeKeyboard = true,
         IsPersistent = true
@@ -278,6 +320,46 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         await bot.SendMessage(chatId,
             "🛠 پنل مدیریت پلتفرم\nاز دکمه‌های پایین چت استفاده کن؛ جزئیات با کلیک در پیام‌ها باز می‌شوند.",
             replyMarkup: BottomMenu);
+    }
+
+    // ─── Owner access (PlatformOwner allow-list) ────────────────────────────
+
+    /// <summary>True when the Telegram id matches an ACTIVE platform owner.</summary>
+    private async Task<bool> IsAuthorizedOwnerAsync(long telegramId)
+    {
+        var owners = await GetOwnersAsync();
+        return owners.Any(o => o.TelegramUserId == telegramId && o.IsActive);
+    }
+
+    /// <summary>Fetches the platform-owner allow-list (cached 5 minutes).</summary>
+    private async Task<List<PlatformOwnerDto>> GetOwnersAsync()
+    {
+        if (session.Owners is { } cached &&
+            DateTimeOffset.UtcNow - session.OwnersFetchedAt < TimeSpan.FromMinutes(5))
+        {
+            return cached;
+        }
+
+        try
+        {
+            var owners = await api.GetFromJsonAsync<List<PlatformOwnerDto>>("api/platform/owners") ?? [];
+            session.Owners = owners;
+            session.OwnersFetchedAt = DateTimeOffset.UtcNow;
+        }
+        catch (Exception ex)
+        {
+            // Fail-closed on missing data but keep the cached list usable while
+            // the backend hiccups — an empty + stale-free state would lock out
+            // the platform admin itself.
+            logger.LogWarning(ex, "Failed to refresh platform owners");
+            if (session.Owners is null)
+            {
+                session.Owners = [];
+                session.OwnersFetchedAt = DateTimeOffset.UtcNow;
+            }
+        }
+
+        return session.Owners!;
     }
 
     /// <summary>Executes one menu action per callback payload.</summary>
@@ -338,11 +420,31 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
 
                 case "cx":
                     session.Pending = null;
+                    session.PendingOwnerInvite = null;
                     await ShowSubscriptionMenuAsync(chatId, messageId, Guid.Parse(parts[1]));
                     break;
 
                 case "plans":
                     await ShowPlansAsync(chatId, messageId);
+                    break;
+
+                case "set":
+                    session.PendingOwnerInvite = session.PendingOwnerInvite?.ChatId == chatId
+                        ? session.PendingOwnerInvite
+                        : null;
+                    await ShowSettingsMenuAsync(chatId, messageId);
+                    break;
+
+                case "ow":
+                    await ShowOwnersAsync(chatId, messageId);
+                    break;
+
+                case "owa": // settings → owner admins → add (id → username wizard)
+                    await PromptOwnerAddAsync(chatId, messageId);
+                    break;
+
+                case "owt": // owt:{telegramUserId}:{0|1}
+                    await OwnerToggleAsync(chatId, messageId, long.Parse(parts[1]), parts[2] == "1");
                     break;
 
                 case "back":
@@ -642,6 +744,138 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             new InlineKeyboardMarkup([
                 [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sb:{pending.AdminBotId}")],
                 [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"g:{pending.AdminBotId}")],
+            ]));
+    }
+
+    // ─── Settings (sub-menu of the bottom keyboard, spec: owner access) ──────
+
+    private async Task ShowSettingsMenuAsync(long chatId, long? messageId)
+    {
+        await RenderAsync(chatId, messageId,
+            "⚙️ تنظیمات پلتفرم",
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("👥 ادمین‌های اونر", "ow")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "back:main")],
+            ]));
+    }
+
+    private async Task ShowOwnersAsync(long chatId, long? messageId)
+    {
+        session.OwnersFetchedAt = default; // force a fresh fetch for live state
+        var owners = await GetOwnersAsync();
+
+        var kb = new List<InlineKeyboardButton[]>();
+        foreach (var o in owners)
+        {
+            var label = $"{(o.IsActive ? "🟢" : "⚫️")} @{(string.IsNullOrWhiteSpace(o.Username) ? o.TelegramUserId : o.Username)}";
+            kb.Add([InlineKeyboardButton.WithCallbackData(label, $"owt:{o.TelegramUserId}:{(o.IsActive ? 0 : 1)}")]);
+        }
+        kb.Add([InlineKeyboardButton.WithCallbackData("➕ افزودن ادمین", "owa")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "set")]);
+
+        await RenderAsync(chatId, messageId,
+            owners.Count == 0
+                ? "هنوز ادمینی برای ربات اونر ثبت نشده است."
+                : $"👥 ادمین‌های ربات اونر ({owners.Count(o => o.IsActive)} فعال)\nلمس کن تا فعال/غیرفعال شود:",
+            new InlineKeyboardMarkup(kb));
+    }
+
+    private async Task PromptOwnerAddAsync(long chatId, long messageId)
+    {
+        session.PendingOwnerInvite = new PendingOwnerInvite
+        {
+            ChatId = chatId,
+            PromptMessageId = messageId
+        };
+
+        await EditAsync(chatId, messageId,
+            "➕ شناسه عددی (Telegram ID) ادمین جدید را بفرست:",
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("✖️ انصراف", "ow")],
+            ]));
+    }
+
+    /// <summary>Runs the two-step owner-invite wizard (numeric id → optional @username).</summary>
+    private async Task HandlePendingOwnerInviteAsync(long chatId, string raw)
+    {
+        var invite = session.PendingOwnerInvite!;
+        if (raw is "/cancel" or "لغو ❌")
+        {
+            session.PendingOwnerInvite = null;
+            await bot.SendMessage(chatId, "❌ افزودن لغو شد.");
+            return;
+        }
+
+        // Step 1: numeric Telegram id.
+        if (invite.TelegramUserId is null)
+        {
+            var id = ParseFlexibleInt(raw);
+            if (id is null or <= 0)
+            {
+                await bot.SendMessage(chatId, "⛔️ فقط شناسه عددی صحیح بفرست (یا /cancel):");
+                return;
+            }
+
+            invite.TelegramUserId = id.Value;
+            await bot.SendMessage(chatId, "🔗 یوزرنیم ادمین جدید را بفرست (بدون @) — یا «رد» برای رد کردن:");
+            return;
+        }
+
+        // Step 2: username (optional).
+        var username = raw is "رد" or "رد کردن" ? string.Empty : raw.TrimStart('@').Trim();
+        var displayName = string.IsNullOrWhiteSpace(username) ? invite.TelegramUserId.ToString() : username;
+
+        try
+        {
+            var response = await api.PostAsJsonAsync("api/platform/owners", new
+            {
+                TelegramUserId = invite.TelegramUserId,
+                Username = username,
+                DisplayName = displayName
+            });
+            response.EnsureSuccessStatusCode();
+
+            session.PendingOwnerInvite = null;
+            session.OwnersFetchedAt = default; // refresh allow-list
+
+            var owner = await response.Content.ReadFromJsonAsync<PlatformOwnerDto>();
+            await EditAsync(chatId, invite.PromptMessageId,
+                $"✅ ادمین اضافه شد: @{owner?.Username ?? owner?.TelegramUserId.ToString()}",
+                new InlineKeyboardMarkup([
+                    [InlineKeyboardButton.WithCallbackData("👥 ادمین‌های اونر", "ow")],
+                    [InlineKeyboardButton.WithCallbackData("◀️ تنظیمات", "set")],
+                ]));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Owner invite failed");
+            await bot.SendMessage(chatId, $"⛔️ افزودن ناموفق: {ex.Message}");
+        }
+    }
+
+    private async Task OwnerToggleAsync(long chatId, long messageId, long telegramUserId, bool isActive)
+    {
+        var owners = await GetOwnersAsync();
+        var owner = owners.FirstOrDefault(o => o.TelegramUserId == telegramUserId);
+        if (owner is null)
+        {
+            await EditAsync(chatId, messageId, "ادمین یافت نشد.", new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "ow")],
+            ]));
+            return;
+        }
+
+        var response = await api.PatchAsync($"api/platform/owners/{owner.Id}",
+            JsonContent.Create(new { IsActive = isActive }));
+        response.EnsureSuccessStatusCode();
+
+        session.OwnersFetchedAt = default; // live state next render
+
+        await EditAsync(chatId, messageId,
+            $"🤖 @{owner.Username}\nوضعیت جدید: " + (isActive ? "✅ فعال شد" : "⚫️ غیرفعال شد"),
+            new InlineKeyboardMarkup([
+                [InlineKeyboardButton.WithCallbackData("👥 ادمین‌های اونر", "ow")],
+                [InlineKeyboardButton.WithCallbackData("◀️ تنظیمات", "set")],
             ]));
     }
 

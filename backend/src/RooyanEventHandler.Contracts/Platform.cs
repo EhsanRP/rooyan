@@ -150,3 +150,25 @@ public sealed record SubscriptionQuotaDto(
 /// <summary>Write-status probe result: the code gates would throw, or null when allowed.</summary>
 /// <param name="BlockCode">Null when allowed; otherwise BotDeactivated / SubscriptionExpired / SubscriptionGracePeriod.</param>
 public sealed record BotWriteStatusDto(string? BlockCode);
+
+// ─── Platform owners (Service Ownership Bot access, spec §5.1/§16) ────────────
+
+/// <summary>One platform-owner identity that may use the Service Ownership Bot.</summary>
+public sealed record PlatformOwnerDto(
+    Guid Id,
+    long TelegramUserId,
+    string Username,
+    string DisplayName,
+    bool IsActive);
+
+/// <summary>Create/update payload: create when no row carries the TelegramUserId,
+/// otherwise refresh the profile and re-activate. Exactly what the owner bot's
+/// "owner admins" menu sends.</summary>
+public sealed record UpsertPlatformOwnerRequest(
+    long TelegramUserId,
+    string Username,
+    string DisplayName);
+
+/// <summary>Payload of the activate/deactivate switch. Activating an owner never
+/// creates rows; deactivating is refused for the LAST active owner (avoid lock-out).</summary>
+public sealed record SetPlatformOwnerRequest(bool IsActive);

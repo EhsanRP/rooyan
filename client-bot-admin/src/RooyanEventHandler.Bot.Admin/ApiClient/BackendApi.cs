@@ -125,11 +125,8 @@ public sealed class AdminApi(HttpClient http, IConfigurationHolder config)
 /// <summary>Raised when the backend answers non-success; carries the envelope body.</summary>
 public sealed class AdminApiException(int status, string body) : Exception($"API {status}: {body}")
 {
-    /// <summary>HTTP status returned by the backend.</summary>
+    /// <summary>HTTP status code received from the backend.</summary>
     public int Status { get; } = status;
-
-    /// <summary>Raw error-envelope payload.</summary>
-    public string Body { get; } = body;
 }
 
 /// <summary>Supplies this deployment's credential pair from configuration.</summary>
