@@ -34,6 +34,15 @@ public sealed class GetBotGroupsOverviewHandler(IAppDbContext db, ICurrentContex
             .AsNoTracking()
             .Where(b => b.AdminBotInstanceId == null && b.DeletedAt == null)
             .OrderByDescending(b => b.CreatedAt)
+            .Select(b => new
+            {
+                b.Id,
+                b.Name,
+                b.BotUsername,
+                b.Status,
+                b.CreatedAt,
+                CustomerUsername = b.Customer != null ? b.Customer.Username : null
+            })
             .ToListAsync(ct);
 
         var clientIds = admins.Select(a => a.Id).ToList();
@@ -60,7 +69,7 @@ public sealed class GetBotGroupsOverviewHandler(IAppDbContext db, ICurrentContex
                             s.StartsAt <= now && s.GraceEndsAt > now &&
                             (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.GracePeriod))
                 .OrderByDescending(s => s.EndsAt)
-                .Select(s => new { s.Id, s.StartsAt, s.EndsAt, s.Status, s.ExtraDays, s.ExtraEvents, s.ExtraParticipants, Plan = s.Plan! })
+                .Select(s => new { s.StartsAt, s.EndsAt, s.Status, PlanName = s.Plan!.Name, PlanCode = s.Plan!.Code })
                 .FirstOrDefaultAsync(ct);
 
             long periodEvents = 0;
@@ -93,8 +102,8 @@ public sealed class GetBotGroupsOverviewHandler(IAppDbContext db, ICurrentContex
 
             if (sub is not null)
             {
-                planName = sub.Plan.Name;
-                planCode = sub.Plan.Code;
+                planName = sub.PlanName;
+                planCode = sub.PlanCode;
                 startsAt = sub.StartsAt;
                 endsAt = sub.EndsAt;
                 subStatus = sub.Status;
@@ -122,7 +131,7 @@ public sealed class GetBotGroupsOverviewHandler(IAppDbContext db, ICurrentContex
                 ClientBotId: client?.Id,
                 ClientBotUsername: client?.BotUsername,
                 ClientBotStatus: client?.Status,
-                CustomerUsername: admin.Customer.Username,
+                CustomerUsername: admin.CustomerUsername ?? admin.Name ?? "بدون نام",
                 PlanName: planName,
                 PlanCode: planCode,
                 SubscriptionStatus: subStatus,
