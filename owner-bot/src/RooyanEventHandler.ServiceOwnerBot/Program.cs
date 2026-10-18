@@ -240,6 +240,19 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             return;
         }
 
+        // Bottom reply-menu buttons (ترکیبی) land here as plain texts.
+        if (update.Message?.Text is "🤖 مشتریان")
+        {
+            await ShowGroupsSummaryAsync(chatId, messageId: null);
+            return;
+        }
+
+        if (update.Message?.Text is "💳 پلن‌ها")
+        {
+            await ShowPlansAsync(chatId, messageId: null);
+            return;
+        }
+
         if (update.Message?.Text is "/start" or "/menu" or "/cancel")
         {
             session.Pending = null; // any menu command cancels an open input
@@ -253,14 +266,20 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         }
     }
 
+    private static ReplyKeyboardMarkup BottomMenu => new([["🤖 مشتریان", "💳 پلن‌ها"]])
+    {
+        ResizeKeyboard = true,
+        IsPersistent = true
+    };
+
+    /// <summary>Main menu: persistent BOTTOM reply keyboard (mixed UI) + hint.</summary>
     private async Task ShowMainMenuAsync(long chatId)
     {
-        await bot.SendMessage(chatId, "🛠 پنل مدیریت پلتفرم",
-            replyMarkup: new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("🤖 ربات‌های مشتری", "bots")],
-                [InlineKeyboardButton.WithCallbackData("💳 پلن‌ها", "plans")],
-            ]));
+        await bot.SendMessage(chatId,
+            "🛠 پنل مدیریت پلتفرم\nاز دکمه‌های پایین چت استفاده کن؛ جزئیات با کلیک در پیام‌ها باز می‌شوند.",
+            replyMarkup: BottomMenu);
     }
+
     /// <summary>Executes one menu action per callback payload.</summary>
     /// <param name="cb">Callback query from an inline button.</param>
     private async Task HandleCallbackAsync(CallbackQuery cb)
@@ -283,41 +302,41 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
                     await ShowGroupsListAsync(chatId, messageId, Math.Max(0, int.Parse(parts[1])));
                     break;
 
-                case "grp":
+                case "g": // g:{adminBotId}
                     await ShowGroupDetailAsync(chatId, messageId, Guid.Parse(parts[1]));
                     break;
 
-                case "botview":
-                    await ShowBotToggleAsync(chatId, messageId, Guid.Parse(parts[1]), Guid.Parse(parts[3]));
+                case "bv": // bv:{a|c}:{botId}
+                    await ShowBotToggleAsync(chatId, messageId, parts[1], Guid.Parse(parts[2]));
                     break;
 
-                case "tog":
-                    await ToggleBotAsync(chatId, messageId, Guid.Parse(parts[1]), Guid.Parse(parts[3]),
-                        parts[4] == "1" ? BotInstanceStatus.Active : BotInstanceStatus.Deactivated);
+                case "tg": // tg:{a|c}:{botId}:{0|1}
+                    await ToggleBotAsync(chatId, messageId, parts[1], Guid.Parse(parts[2]),
+                        parts[3] == "1" ? BotInstanceStatus.Active : BotInstanceStatus.Deactivated);
                     break;
 
-                case "sub":
+                case "sb": // sb:{adminBotId}
                     session.Pending = null;
                     await ShowSubscriptionMenuAsync(chatId, messageId, Guid.Parse(parts[1]));
                     break;
 
-                case "renew":
+                case "rn":
                     await ShowRenewPlansAsync(chatId, messageId, Guid.Parse(parts[1]));
                     break;
 
-                case "reu":
+                case "rg": // rg:{adminBotId}:{planCode}
                     await RenewWithPlanAsync(chatId, messageId, Guid.Parse(parts[1]), parts[2]);
                     break;
 
-                case "adj":
+                case "ad": // ad:{adminBotId}:{up|down}
                     await ShowAdjustKindsAsync(chatId, messageId, Guid.Parse(parts[1]), parts[2]);
                     break;
 
-                case "adjk":
+                case "adk": // adk:{adminBotId}:{up|down}:{days|events|participants}
                     await PromptForAmountAsync(chatId, messageId, Guid.Parse(parts[1]), parts[2], parts[3]);
                     break;
 
-                case "cxl":
+                case "cx":
                     session.Pending = null;
                     await ShowSubscriptionMenuAsync(chatId, messageId, Guid.Parse(parts[1]));
                     break;
@@ -348,14 +367,15 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
 
     private async Task ShowMainMenuAsync(long chatId, long messageId)
     {
-        await EditAsync(chatId, messageId, "🛠 پنل مدیریت پلتفرم",
+        await EditAsync(chatId, messageId,
+            "🛠 پنل مدیریت پلتفرم (منوی پایین چت هم فعال است)",
             new InlineKeyboardMarkup([
                 [InlineKeyboardButton.WithCallbackData("🤖 ربات‌های مشتری", "bots")],
                 [InlineKeyboardButton.WithCallbackData("💳 پلن‌ها", "plans")],
             ]));
     }
 
-    private async Task ShowGroupsSummaryAsync(long chatId, long messageId)
+    private async Task ShowGroupsSummaryAsync(long chatId, long? messageId)
     {
         var groups = await GetGroupsAsync();
         var ended = groups.Where(PlanEnded).Select(g => g.AdminBotId).ToHashSet();
@@ -364,13 +384,13 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
 
         var kb = new List<InlineKeyboardButton[]>();
         foreach (var chunk in groups.Select(g => InlineKeyboardButton.WithCallbackData(
-                     $"{StatusEmoji(g, ended)} مجموعه {g.CustomerUsername}", $"grp:{g.AdminBotId}")).Chunk(2))
+                     $"{StatusEmoji(g, ended)} مجموعه {g.CustomerUsername}", $"g:{g.AdminBotId}")).Chunk(2))
         {
             kb.Add(chunk);
         }
-        kb.Add([InlineKeyboardButton.WithCallbackData("💳 پلن‌ها", "plans")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData("↻ لیست کامل", "botlist:0")]);
 
-        await EditAsync(chatId, messageId,
+        await RenderAsync(chatId, messageId,
             $"🤖 مجموعه‌ها\n✅ فعال: {active}\n🔴 غیرفعال: {deactivated}\n⏰ پلن تمام‌شده: {ended.Count}",
             new InlineKeyboardMarkup(kb));
     }
@@ -386,7 +406,7 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         foreach (var g in groups.Skip(page * pageSize).Take(pageSize))
         {
             kb.Add([InlineKeyboardButton.WithCallbackData(
-                $"👥 مجموعه {g.CustomerUsername} ({g.PlanName ?? "—"})", $"grp:{g.AdminBotId}")]);
+                $"👥 مجموعه {g.CustomerUsername} ({g.PlanName ?? "—"})", $"g:{g.AdminBotId}")]);
         }
 
         if (pages > 1)
@@ -426,59 +446,63 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         var kb = new List<InlineKeyboardButton[]>();
         kb.Add([InlineKeyboardButton.WithCallbackData(
             $"🤖 کلاینت @{g.ClientBotUsername ?? "—"} {BotStatusEmoji(g.ClientBotStatus)}",
-            g.ClientBotId is null ? "noop" : $"botview:{g.AdminBotId}:c:{g.ClientBotId}")]);
+            g.ClientBotId is null ? "noop" : $"bv:c:{g.ClientBotId}")]);
         kb.Add([InlineKeyboardButton.WithCallbackData(
             $"🤖 ادمین @{g.AdminBotUsername} {BotStatusEmoji(g.AdminBotStatus)}",
-            $"botview:{g.AdminBotId}:a:{g.AdminBotId}")]);
-        kb.Add([InlineKeyboardButton.WithCallbackData("💳 اشتراک", $"sub:{g.AdminBotId}")]);
+            $"bv:a:{g.AdminBotId}")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData("💳 اشتراک", $"sb:{g.AdminBotId}")]);
         kb.Add([InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "botlist:0")]);
 
         await EditAsync(chatId, messageId, text, new InlineKeyboardMarkup(kb));
     }
 
-    private async Task ShowBotToggleAsync(long chatId, long messageId, Guid adminBotId, Guid botId)
+    private async Task ShowBotToggleAsync(long chatId, long messageId, string side, Guid botId)
     {
-        var g = (await GetGroupsAsync()).FirstOrDefault(x => x.AdminBotId == adminBotId);
+        var groups = await GetGroupsAsync();
+        var g = side == "a"
+            ? groups.FirstOrDefault(x => x.AdminBotId == botId)
+            : groups.FirstOrDefault(x => x.ClientBotId == botId);
         if (g is null)
         {
             await EditAsync(chatId, messageId, "مجموعه یافت نشد.", BackToGroupsKb());
             return;
         }
 
-        var isAdmin = botId == g.AdminBotId;
+        var isAdmin = side == "a";
         var username = isAdmin ? g.AdminBotUsername : g.ClientBotUsername;
         var status = isAdmin ? g.AdminBotStatus : g.ClientBotStatus;
         var active = status == BotInstanceStatus.Active;
-        var side = isAdmin ? "a" : "c";
 
         var text = $"🤖 ربات @{username}\nوضعیت فعلی: " + (active ? "✅ فعال" : "⛔️ غیرفعال");
         var kb = new InlineKeyboardMarkup([
             [active
-                ? InlineKeyboardButton.WithCallbackData("⛔️ غیرفعال کن", $"tog:{adminBotId}:{side}:{botId}:0")
-                : InlineKeyboardButton.WithCallbackData("✅ فعال کن", $"tog:{adminBotId}:{side}:{botId}:1")],
-            [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{adminBotId}")],
+                ? InlineKeyboardButton.WithCallbackData("⛔️ غیرفعال کن", $"tg:{side}:{botId}:0")
+                : InlineKeyboardButton.WithCallbackData("✅ فعال کن", $"tg:{side}:{botId}:1")],
+            [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"g:{g.AdminBotId}")],
         ]);
 
         await EditAsync(chatId, messageId, text, kb);
     }
 
-    private async Task ToggleBotAsync(long chatId, long messageId, Guid adminBotId, Guid botId, BotInstanceStatus target)
+    private async Task ToggleBotAsync(long chatId, long messageId, string side, Guid botId, BotInstanceStatus target)
     {
         var response = await api.PatchAsync($"api/platform/bots/{botId}/status",
             JsonContent.Create(new { Status = (int)target }));
         response.EnsureSuccessStatusCode();
 
-        var g = (await GetGroupsAsync()).First(x => x.AdminBotId == adminBotId);
-        var isAdmin = botId == g.AdminBotId;
+        var groups = await GetGroupsAsync();
+        var g = side == "a"
+            ? groups.First(x => x.AdminBotId == botId)
+            : groups.First(x => x.ClientBotId == botId);
+        var isAdmin = side == "a";
         var username = isAdmin ? g.AdminBotUsername : g.ClientBotUsername;
-        var side = isAdmin ? "a" : "c";
         var nowActive = target == BotInstanceStatus.Active;
 
         await EditAsync(chatId, messageId,
             $"🤖 ربات @{username}\nوضعیت جدید: " + (nowActive ? "✅ فعال شد" : "⛔️ غیرفعال شد"),
             new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("↻ وضعیت فعلی", $"botview:{adminBotId}:{side}:{botId}")],
-                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{adminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("↻ وضعیت فعلی", $"bv:{side}:{botId}")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"g:{g.AdminBotId}")],
             ]));
     }
 
@@ -499,10 +523,10 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
 
         await EditAsync(chatId, messageId, text,
             new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("🔁 تمدید", $"renew:{g.AdminBotId}")],
-                [InlineKeyboardButton.WithCallbackData("➕ افزایش اشتراک", $"adj:{g.AdminBotId}:up")],
-                [InlineKeyboardButton.WithCallbackData("➖ کاهش اشتراک", $"adj:{g.AdminBotId}:down")],
-                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{g.AdminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("🔁 تمدید", $"rn:{g.AdminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("➕ افزایش اشتراک", $"ad:{g.AdminBotId}:up")],
+                [InlineKeyboardButton.WithCallbackData("➖ کاهش اشتراک", $"ad:{g.AdminBotId}:down")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"g:{g.AdminBotId}")],
             ]));
     }
 
@@ -515,9 +539,9 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         foreach (var p in selectable)
         {
             kb.Add([InlineKeyboardButton.WithCallbackData(
-                $"💳 {p.Name} — {Money(p.PriceRial)} / {p.BillingPeriodDays} روز", $"reu:{adminBotId}:{p.Code}")]);
+                $"💳 {p.Name} — {Money(p.PriceRial)} / {p.BillingPeriodDays} روز", $"rg:{adminBotId}:{p.Code}")]);
         }
-        kb.Add([InlineKeyboardButton.WithCallbackData("◀️ بازگشت", $"sub:{adminBotId}")]);
+        kb.Add([InlineKeyboardButton.WithCallbackData("◀️ بازگشت", $"sb:{adminBotId}")]);
 
         await EditAsync(chatId, messageId,
             selectable.Count == 0 ? "پلن فعالی برای تمدید وجود ندارد." : "🔁 تمدید با کدام پلن؟",
@@ -535,8 +559,8 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         await EditAsync(chatId, messageId,
             $"✅ تمدید شد: {sub?.PlanName}\nپایان دوره جدید: {Fmt(sub?.EndsAt)}",
             new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sub:{adminBotId}")],
-                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{adminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sb:{adminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"g:{adminBotId}")],
             ]));
     }
 
@@ -546,10 +570,10 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
         await EditAsync(chatId, messageId,
             $"{icon} کدام سهمیه را {(direction == "up" ? "افزایش" : "کاهش")} می‌دهید؟",
             new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("⏳ روز", $"adjk:{adminBotId}:{direction}:days")],
-                [InlineKeyboardButton.WithCallbackData("📅 تعداد رویداد", $"adjk:{adminBotId}:{direction}:events")],
-                [InlineKeyboardButton.WithCallbackData("👥 تعداد ثبت‌نامی", $"adjk:{adminBotId}:{direction}:participants")],
-                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت", $"sub:{adminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("⏳ روز", $"adk:{adminBotId}:{direction}:days")],
+                [InlineKeyboardButton.WithCallbackData("📅 تعداد رویداد", $"adk:{adminBotId}:{direction}:events")],
+                [InlineKeyboardButton.WithCallbackData("👥 تعداد ثبت‌نامی", $"adk:{adminBotId}:{direction}:participants")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت", $"sb:{adminBotId}")],
             ]));
     }
 
@@ -571,7 +595,7 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
                 ? $"➕ تعداد {kindTitle} موردنظر برای افزایش را بفرست (فقط عدد):"
                 : $"➖ تعداد {kindTitle} موردنظر برای کاهش را بفرست (فقط عدد):",
             new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("✖️ انصراف", $"cxl:{adminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("✖️ انصراف", $"cx:{adminBotId}")],
             ]));
     }
 
@@ -583,9 +607,15 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
 
         if (amount is null or <= 0)
         {
-            await bot.SendMessage(chatId,
-                "⛔️ عدد نامعتبر است. برای شروع دوباره به منوی اشتراک برگرد.",
-                replyMarkup: new ReplyKeyboardRemove());
+            session.Pending = new PendingAdjustment
+            {
+                AdminBotId = pending.AdminBotId,
+                Direction = pending.Direction,
+                Kind = pending.Kind,
+                ChatId = chatId,
+                PromptMessageId = pending.PromptMessageId
+            };
+            await bot.SendMessage(chatId, "⛔️ فقط عدد صحیح مثبت بفرست (یا /cancel):");
             return;
         }
 
@@ -610,13 +640,13 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             $": {kindTitle} {amount.Value}\n" +
             (quota is null ? "" : $"پایان دوره: {Fmt(quota.EndsAt)}"),
             new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sub:{pending.AdminBotId}")],
-                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"grp:{pending.AdminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("💳 منوی اشتراک", $"sb:{pending.AdminBotId}")],
+                [InlineKeyboardButton.WithCallbackData("◀️ بازگشت به مجموعه", $"g:{pending.AdminBotId}")],
             ]));
     }
 
     /// <summary>Lists every plan read-only with price/period details.</summary>
-    private async Task ShowPlansAsync(long chatId, long messageId)
+    private async Task ShowPlansAsync(long chatId, long? messageId)
     {
         var plans = await api.GetFromJsonAsync<List<PlanRowDto>>("api/platform/plans") ?? [];
 
@@ -624,12 +654,32 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             $"{(p.IsActive ? "🟢" : "⚫️")} {p.Name} ({p.Code}) — {Money(p.PriceRial)} / {p.BillingPeriodDays} روز")
             .ToList();
 
-        await EditAsync(chatId, messageId,
+        await RenderAsync(chatId, messageId,
             plans.Count == 0 ? "پلنی تعریف نشده است." : "💳 پلن‌ها:\n" + string.Join("\n", lines),
             new InlineKeyboardMarkup([[InlineKeyboardButton.WithCallbackData("🏠 منو", "back:main")]]));
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────
+
+    /// <summary>Edits the message when one exists, otherwise sends a fresh message (bottom-menu entry points).</summary>
+    private async Task RenderAsync(long chatId, long? messageId, string text, InlineKeyboardMarkup? replyMarkup)
+    {
+        if (messageId is { } mid)
+        {
+            await EditAsync(chatId, mid, text, replyMarkup);
+            return;
+        }
+
+        try
+        {
+            await bot.SendMessage(chatId, text, replyMarkup: replyMarkup);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Owner bot fresh send failed");
+            await bot.SendMessage(chatId, "⛔️ خطا در ارسال پیام");
+        }
+    }
 
     /// <summary>Edits in place; falls back to delete+fresh-send when the edit fails (stale message).</summary>
     private async Task EditAsync(long chatId, long messageId, string text, InlineKeyboardMarkup? replyMarkup)
