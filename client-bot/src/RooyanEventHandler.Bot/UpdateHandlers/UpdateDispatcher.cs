@@ -465,6 +465,7 @@ public sealed class UpdateDispatcher(
         return code switch
         {
             "PlanLimitExceeded" => S("err_plan_limit"),
+            "RegistrationPostExpiryBlocked" => S("err_reg_after_expiry"),
             "SubscriptionExpired" or "BotDeactivated" => S("err_service_expired"),
             _ => S("reg_failed")
         };

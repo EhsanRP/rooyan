@@ -148,10 +148,21 @@ public sealed class ClientFakeApiHandler : HttpMessageHandler
 {
     public Dictionary<string, string> Responses { get; } = [];
 
+    /// <summary>Error envelopes (checked FIRST): the backend's PascalCase Code/Message shape.</summary>
+    public Dictionary<string, (HttpStatusCode Status, string Body)> Errors { get; } = [];
+
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.PathAndQuery.Split('?')[0].TrimStart('/');
+
+        if (Errors.TryGetValue(path, out var error))
+        {
+            return Task.FromResult(new HttpResponseMessage(error.Status)
+            {
+                Content = new StringContent(error.Body, Encoding.UTF8, "application/json")
+            });
+        }
 
         var response = Responses.TryGetValue(path, out var payload)
             ? new HttpResponseMessage(HttpStatusCode.OK)
