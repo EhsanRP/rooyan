@@ -435,6 +435,14 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
                     await ShowSettingsMenuAsync(chatId, messageId);
                     break;
 
+                case "ox": // G2: settings → registrations-after-expiry status
+                    await ShowRegAfterExpiryAsync(chatId, messageId);
+                    break;
+
+                case "oxt": // oxt:{0|1} — toggle Registrations.AfterExpiry
+                    await RegAfterExpiryToggleAsync(chatId, messageId, parts[1] == "1");
+                    break;
+
                 case "ow":
                     await ShowOwnersAsync(chatId, messageId);
                     break;
@@ -755,7 +763,50 @@ public sealed class OwnerMenuHandler(ITelegramBotClient bot, HttpClient api, Own
             "⚙️ تنظیمات پلتفرم",
             new InlineKeyboardMarkup([
                 [InlineKeyboardButton.WithCallbackData("👥 ادمین‌های اونر", "ow")],
+                // G2 — platform-wide toggle for registrations after full expiry:
+                [InlineKeyboardButton.WithCallbackData("🔓 امکان ثبت‌نام پس از انقضا", "ox")],
                 [InlineKeyboardButton.WithCallbackData("◀️ بازگشت", "back:main")],
+            ]));
+    }
+
+    // ─── G2: Registrations.AfterExpiry (option status view + toggle) ────────
+
+    private async Task ShowRegAfterExpiryAsync(long chatId, long? messageId)
+    {
+        var value = await api.GetFromJsonAsync<PlatformSettingDto>(
+            "api/platform/settings/registrations-after-expiry");
+        var allowed = value?.Value == "allowed"; // missing row → default (blocked)
+
+        var kb = new List<InlineKeyboardButton[]>
+        {
+            new[] { InlineKeyboardButton.WithCallbackData(
+                allowed ? "⚫️ خاموش کن" : "🔓 روشن کن", $"oxt:{(allowed ? 0 : 1)}") },
+            new[] { InlineKeyboardButton.WithCallbackData("↻ وضعیت فعلی", "ox") },
+            new[] { InlineKeyboardButton.WithCallbackData("◀️ تنظیمات", "set") },
+        };
+
+        await RenderAsync(chatId, messageId,
+            "🔓 امکان ثبت‌نام پس از انقضا\n" +
+            "وضعیت فعلی: " + (allowed ? "✅ فعال" : "⚫️ غیرفعال") + "\n\n" +
+            "روشن = مشتری‌ها حتی بعد از پایانِ کامل اشتراک مجموعه، در رویدادهای جاری ثبت‌نام می‌کنند.\n" +
+            "خاموش = ثبت‌نام پس از انقضای کامل اشتراک بسته است. دورهٔ لطف همیشه باز است.",
+            new InlineKeyboardMarkup(kb));
+    }
+
+    private async Task RegAfterExpiryToggleAsync(long chatId, long messageId, bool allow)
+    {
+        var response = await api.PutAsJsonAsync(
+            "api/platform/settings/registrations-after-expiry",
+            new { Value = allow ? "allowed" : "blocked" });
+        response.EnsureSuccessStatusCode();
+
+        await EditAsync(chatId, messageId,
+            allow
+                ? "ثبت‌نام پس از انقضا: ✅ روشن شد"
+                : "ثبت‌نام پس از انقضا: ⚫️ خاموش شد",
+            new InlineKeyboardMarkup([
+                new[] { InlineKeyboardButton.WithCallbackData("↻ وضعیت فعلی", "ox") },
+                new[] { InlineKeyboardButton.WithCallbackData("◀️ تنظیمات", "set") },
             ]));
     }
 

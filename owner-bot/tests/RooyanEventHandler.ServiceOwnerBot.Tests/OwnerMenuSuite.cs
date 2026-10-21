@@ -259,6 +259,8 @@ public sealed class OwnerMenuSuite : IDisposable
                      TextUpdate(Owner1, "⚙️ تنظیمات"),
                      CallbackUpdate(Owner1, "set"),
                      CallbackUpdate(Owner1, "ow"),
+                     CallbackUpdate(Owner1, "ox"),
+                     CallbackUpdate(Owner1, "oxt:1"),
                      CallbackUpdate(Owner1, "plans"),
                      CallbackUpdate(Owner1, "owa")
                  })
@@ -267,6 +269,89 @@ public sealed class OwnerMenuSuite : IDisposable
         }
 
         Assert.Empty(_bot.OversizeCallbacks());
+    }
+
+    // ---- G2: registrations-after-expiry toggle -----------------------------------------
+
+    [Fact]
+    public async Task SettingsMenu_ShowsRegistrationsAfterExpiryEntry()
+    {
+        SeedOwners();
+        await Handler().HandleAsync(CallbackUpdate(Owner1, "set"));
+
+        var sent = _bot.LastInlineMessage;
+        Assert.Contains(sent.InlineButtons,
+            b => b.Text == "🔓 امکان ثبت‌نام پس از انقضا" && b.CallbackData == "ox");
+    }
+
+    [Fact]
+    public async Task RegAfterExpiry_View_ShowsCurrentStatus_AndOffersTurnOn()
+    {
+        SeedOwners();
+        _apiHandler.RegistrationsAfterExpiry = "blocked";
+
+        await Handler().HandleAsync(CallbackUpdate(Owner1, "ox"));
+
+        var sent = _bot.LastInlineMessage;
+        Assert.Contains("وضعیت فعلی", sent.Text);
+        Assert.Contains("غیرفعال", sent.Text);
+
+        // Offer the OPPOSITE action of the current state.
+        var toggle = sent.InlineButtons.Single(b => b.CallbackData is not null && b.CallbackData.StartsWith("oxt:"));
+        Assert.Equal("oxt:1", toggle.CallbackData); // one press turns it ON
+        Assert.Contains("وضعیت فعلی", sent.Text);
+        Assert.Contains(sent.InlineButtons, b => b.CallbackData == "set"); // back to settings
+    }
+
+    [Fact]
+    public async Task RegAfterExpiry_ToggleOn_PutsAllowedValue_AndConfirms()
+    {
+        SeedOwners();
+        _apiHandler.RegistrationsAfterExpiry = "blocked";
+
+        await Handler().HandleAsync(CallbackUpdate(Owner1, "oxt:1"));
+
+        var put = _apiHandler.Requests.Single(r =>
+            r.Method == "PUT" && r.Path == "api/platform/settings/registrations-after-expiry");
+        using var body = JsonDocument.Parse(put.Body);
+        var prop = body.RootElement.EnumerateObject().First(p => p.NameEquals("Value") ||
+            p.Name.Equals("value", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("allowed", prop.Value.GetString());
+        Assert.Equal("allowed", _apiHandler.RegistrationsAfterExpiry);
+
+        Assert.Contains("روشن شد", _bot.LastInlineMessage.Text);
+    }
+
+    [Fact]
+    public async Task RegAfterExpiry_ToggleOff_PutsBlockedValue()
+    {
+        SeedOwners();
+        _apiHandler.RegistrationsAfterExpiry = "allowed";
+
+        await Handler().HandleAsync(CallbackUpdate(Owner1, "oxt:0"));
+
+        var put = _apiHandler.Requests.Single(r =>
+            r.Method == "PUT" && r.Path == "api/platform/settings/registrations-after-expiry");
+        using var body = JsonDocument.Parse(put.Body);
+        var prop = body.RootElement.EnumerateObject()
+            .First(p => p.Name.Equals("value", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("blocked", prop.Value.GetString());
+        Assert.Contains("خاموش شد", _bot.LastInlineMessage.Text);
+    }
+
+    [Fact]
+    public async Task RegAfterExpiry_StatusView_RoundTripsAfterToggle()
+    {
+        // Toggle then re-open the view: status must flip on screen.
+        SeedOwners();
+        _apiHandler.RegistrationsAfterExpiry = "blocked";
+        await Handler().HandleAsync(CallbackUpdate(Owner1, "oxt:1"));
+        await Handler().HandleAsync(CallbackUpdate(Owner1, "ox"));
+
+        Assert.Contains("فعال", _bot.LastInlineMessage.Text);
+        var toggle = _bot.LastInlineMessage.InlineButtons
+            .Single(b => b.CallbackData is not null && b.CallbackData.StartsWith("oxt:"));
+        Assert.Equal("oxt:0", toggle.CallbackData); // now offering to turn it OFF
     }
 
     // ---- A7: resilient update loop ----------------------------------------------------
@@ -299,6 +384,8 @@ public sealed class FakeApiHandler : HttpMessageHandler
 
     public bool FailAll { get; set; }
 
+    public string RegistrationsAfterExpiry { get; set; } = "blocked";
+
     public List<string> Statuses { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(
@@ -322,6 +409,21 @@ public sealed class FakeApiHandler : HttpMessageHandler
         if (path.EndsWith("api/platform/owners") && method == "GET")
         {
             return Json(Owners);
+        }
+
+        // G2: registrations-after-expiry toggle (GET status view, PUT with {value}).
+        if (path.EndsWith("api/platform/settings/registrations-after-expiry") && method == "GET")
+        {
+            return Json(new PlatformSettingDto(RegistrationsAfterExpiry));
+        }
+
+        if (path.EndsWith("api/platform/settings/registrations-after-expiry") && method == "PUT")
+        {
+            using var put = JsonDocument.Parse(Requests[^1].Body);
+            var prop = put.RootElement.EnumerateObject()
+                .First(p => p.Name.Equals("value", StringComparison.OrdinalIgnoreCase));
+            RegistrationsAfterExpiry = prop.Value.GetString() ?? "blocked";
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
 
         if (path.EndsWith("api/platform/owners") && method == "POST")
@@ -362,7 +464,11 @@ public sealed class FakeApiHandler : HttpMessageHandler
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 
-    private static HttpResponseMessage Json(PlatformOwnerDto dto) => new(HttpStatusCode.OK)
+    private static HttpResponseMessage Json(PlatformOwnerDto dto) => JsonBody(dto);
+
+    private static HttpResponseMessage Json(PlatformSettingDto dto) => JsonBody(dto);
+
+    private static HttpResponseMessage JsonBody(object dto) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(
             JsonSerializer.Serialize(dto, new JsonSerializerOptions
