@@ -157,10 +157,11 @@ public sealed partial class AdminDispatcher
         }
 
         var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
-        await bot.SendMessage(chatId, $"🔗 لینک رویداد «{e.Name}»:\n{deepLink}");
 
-        // QR on demand too — same rule: link as caption.
-        await SendQrPhotoAsync(chatId, deepLink);
+        // ONE message (owner request): the QR photo carries the whole link text
+        // as its caption; photo failures fall back to the same text — the link
+        // is always delivered exactly once.
+        await SendLinkWithQrAsync(chatId, $"🔗 لینک رویداد «{e.Name}»:\n{deepLink}", deepLink);
     }
 
     // ---- Event edit handlers ------------------------------------------------------
@@ -384,14 +385,19 @@ public sealed partial class AdminDispatcher
             ? "(لینک در دسترس نیست)"
             : $"https://t.me/{clientBotUsername}?start=event_{result!.DeepLinkToken}";
 
-        await bot.SendMessage(chatId,
-            S("evt_created") + "\n" + S("evt_deeplink") +
-            $"\n{deepLink}");
-
-        // QR code on creation — the link is the caption (owner requirement).
         if (clientBotUsername.Length > 0)
         {
-            await SendQrPhotoAsync(chatId, deepLink);
+            // ONE message (owner request): the QR photo takes the whole
+            // "created + link" text as its caption; the same text falls back
+            // automatically when the photo cannot be sent.
+            await SendLinkWithQrAsync(chatId,
+                S("evt_created") + "\n" + S("evt_deeplink") + $"\n{deepLink}",
+                deepLink);
+        }
+        else
+        {
+            await bot.SendMessage(chatId,
+                S("evt_created") + "\n" + S("evt_deeplink") + $"\n{deepLink}");
         }
 
         if (methods.Count == 0)

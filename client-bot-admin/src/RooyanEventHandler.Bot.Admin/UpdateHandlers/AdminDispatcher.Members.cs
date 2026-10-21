@@ -175,11 +175,13 @@ public sealed partial class AdminDispatcher
     // ---- QR code (creation + event link) ------------------------------------------------
 
     /// <summary>
-    /// Sends one QR PNG of the event deep link, with the LINK as the caption (owner
-    /// requirement): the phone gallery directly shows the link under the barcode.
-    /// All failures are non-fatal: QR is an enhancement on top of the plain text.
+    /// Sends ONE message: the QR PNG of the deep link with the FULL link text as
+    /// its caption (owner requirement) — the phone gallery shows the whole link
+    /// block under the barcode and no second text message is needed.
+    /// All failures are non-fatal: if the photo cannot be sent, the same text is
+    /// delivered as a plain message so the link is never lost.
     /// </summary>
-    private async Task SendQrPhotoAsync(long chatId, string deepLink)
+    private async Task SendLinkWithQrAsync(long chatId, string text, string deepLink)
     {
         try
         {
@@ -188,12 +190,15 @@ public sealed partial class AdminDispatcher
             await bot.SendPhoto(
                 chatId,
                 InputFile.FromStream(stream, "event-qr.png"),
-                caption: deepLink);
+                caption: text);
+            return; // success — no separate text message
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "QR send failed for {ChatId}", chatId);
+            logger.LogWarning(ex, "QR send failed for {ChatId} — falling back to plain text", chatId);
         }
+
+        await bot.SendMessage(chatId, text);
     }
 }
 

@@ -195,17 +195,22 @@ public sealed class AdminMembersAndLimitsTests : IDisposable
     // ---- QR: link as caption -----------------------------------------------------------------
 
     [Fact]
-    public async Task EventLink_TextLink_ThenQrPhotoWithLinkCaption()
+    public async Task EventLink_SingleMessage_QrPhotoWithFullLinkTextAsCaption()
     {
+        // Owner request: NO separate text message — the QR photo carries the
+        // whole link block ("لینک رویداد «...»" + the deep link) as its caption.
         await Dispatcher().HandleAsync(CallbackUpdate("evtlink:0"));
 
         var deepLink = $"https://t.me/{ClientBotUsername}?start=event_{LinkToken}";
-        Assert.Contains(_bot.Texts, t => t.Contains(deepLink));
 
         var photo = Assert.Single(_bot.Photos);
-        Assert.Equal(deepLink, photo.Caption);   // the LINK is the caption (owner requirement)
         Assert.Equal("event-qr.png", photo.FileName);
         Assert.True(photo.StreamLength > 100, "QR PNG stream must be non-trivial");
+        Assert.StartsWith("🔗 لینک رویداد", photo.Caption);
+        Assert.Contains(deepLink, photo.Caption);
+
+        // the link text arrives ONLY via the photo caption now
+        Assert.DoesNotContain(_bot.Texts, t => t.Contains(deepLink));
     }
 
     [Fact]
@@ -277,24 +282,28 @@ public sealed class AdminMembersAndLimitsTests : IDisposable
         }
         Assert.Contains("120000", post.Body);
 
-        // The text message and the QR caption share the SAME API-built link.
+        // ONE message: the full "created + link" text rides on the QR caption,
+        // and the link is built from the token the API RETURNED.
         var deepLink = $"https://t.me/{ClientBotUsername}?start=event_{_handler.CreatedEventToken}";
-        Assert.Contains(_bot.Texts, t => t.Contains(deepLink));
         var photo = Assert.Single(_bot.Photos);
-        Assert.Equal(deepLink, photo.Caption);
+        Assert.StartsWith("✅ رویداد ساخته شد!", photo.Caption);
+        Assert.Contains(deepLink, photo.Caption);
         Assert.True(photo.StreamLength > 100, "QR PNG must be non-empty");
+
+        // no separate text message repeats the link anymore
+        Assert.DoesNotContain(_bot.Texts, t => t.Contains(deepLink));
     }
 
     [Fact]
-    public async Task QrFailure_IsNonFatal_LinkTextStillDelivered()
+    public async Task QrFailure_FallsBackToPlainLinkText()
     {
-        // Owner requirement: QR failures must never break the flow.
+        // Owner requirement: if the photo cannot be sent, the same link text is
+        // delivered as a plain message — the link is never lost, exactly once.
         _bot.FailPhotos = true;
 
         var d = Dispatcher();
         await d.HandleAsync(CallbackUpdate("evtlink:0"));
 
-        // The plain link message is still sent, no exception escaped.
         Assert.Contains(_bot.Texts, t => t.Contains(
             $"https://t.me/{ClientBotUsername}?start=event_{LinkToken}"));
         Assert.Empty(_bot.Photos);
