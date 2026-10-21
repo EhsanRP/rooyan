@@ -186,7 +186,7 @@ public sealed record SetPlatformSettingRequest(string Value);
 public sealed record TenantSubscriptionDto(
     string? PlanName,
     string? PlanCode,
-    /// <summary>"فعال" | "لطف" | "منقضی" | "بدون اشتراک".</summary>
+    // "فعال" | "لطف" | "منقضی" | "بدون اشتراک"
     string Status,
     DateTimeOffset? EndsAt,
     DateTimeOffset? GraceEndsAt,
