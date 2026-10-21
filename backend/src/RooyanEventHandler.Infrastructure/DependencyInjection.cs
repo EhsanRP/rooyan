@@ -60,6 +60,7 @@ public static class DependencyInjection
         };
         services.AddSingleton(planEnforcement);
         services.AddScoped<IFeatureLimitService, FeatureLimitService>();
+        services.AddScoped<ICapReachedNotifier, Notifications.CapReachedNotifier>();
         services.AddSingleton<INotificationTemplateRenderer>(sp =>
             new JsonNotificationTemplateRenderer(AppContext.BaseDirectory));
         services.AddScoped<TenantTelegramSender>();

@@ -172,3 +172,29 @@ public sealed record UpsertPlatformOwnerRequest(
 /// <summary>Payload of the activate/deactivate switch. Activating an owner never
 /// creates rows; deactivating is refused for the LAST active owner (avoid lock-out).</summary>
 public sealed record SetPlatformOwnerRequest(bool IsActive);
+
+/// <summary>Current value of one platform-wide setting (owner-bot settings menu).</summary>
+public sealed record PlatformSettingDto(string Value);
+
+/// <summary>Request body of the registrations-after-expiry toggle.</summary>
+public sealed record SetPlatformSettingRequest(string Value);
+
+/// <summary>
+/// G4 admin-bot "subscription" card (GET /api/limits/subscription): usage/limit
+/// pairs for the tenant's current period. Limit null = cap inactive → "unlimited".
+/// </summary>
+public sealed record TenantSubscriptionDto(
+    string? PlanName,
+    string? PlanCode,
+    /// <summary>"فعال" | "لطف" | "منقضی" | "بدون اشتراک".</summary>
+    string Status,
+    DateTimeOffset? EndsAt,
+    DateTimeOffset? GraceEndsAt,
+    long EventsHeldThisPeriod,
+    long? MaxEventsThisPeriod,
+    long ActiveEvents,
+    long? MaxActiveEvents,
+    long TotalEvents,
+    long? MaxTotalEvents,
+    long ParticipantsUsedThisPeriod,
+    long? MaxParticipantsThisPeriod);

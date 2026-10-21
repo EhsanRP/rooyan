@@ -91,11 +91,13 @@ public sealed class CreateEventValidator : AbstractValidator<CreateEventCommand>
 /// <param name="ctx">Caller identity.</param>
 /// <param name="now">Clock.</param>
 /// <param name="features">Plan limit checker.</param>
+/// <param name="caps">G3 cap-reached notification queue (master-switch independent).</param>
 public sealed class CreateEventHandler(
     IAppDbContext db,
     ICurrentContext ctx,
     IDateTime now,
-    IFeatureLimitService features) : IRequestHandler<CreateEventCommand, CreateEventResult>
+    IFeatureLimitService features,
+    ICapReachedNotifier caps) : IRequestHandler<CreateEventCommand, CreateEventResult>
 {
     /// <inheritdoc />
     public async Task<CreateEventResult> Handle(CreateEventCommand request, CancellationToken ct)
@@ -110,9 +112,10 @@ public sealed class CreateEventHandler(
         var totalEvents = await db.Events.CountAsync(e => e.BotInstanceId == botId, ct);
         await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxTotalEvents, totalEvents, ct);
         var periodStart = await features.GetCurrentPeriodStartAsync(botId, ct);
+        var periodEvents = 0;
         if (periodStart is not null)
         {
-            var periodEvents = await db.Events.CountAsync(
+            periodEvents = await db.Events.CountAsync(
                 e => e.BotInstanceId == botId && e.CreatedAt >= periodStart.Value, ct);
             await features.EnsureWithinLimitAsync(botId, FeatureKeys.MaxEventsPerPeriod, periodEvents, ct);
         }
@@ -168,6 +171,15 @@ var @event = new Domain.Entities.Event
             "Event.Create", "Event", @event.Id, success: true);
 
         await db.SaveChangesAsync(ct);
+
+        // G3: the digit counter that just got filled — exact-boundary fan-out to
+        // tenant admins + platform owners (best-effort; never throws).
+        await caps.NotifyIfReachedAsync(botId, FeatureKeys.MaxTotalEvents, totalEvents + 1, ct);
+        if (periodStart is not null)
+        {
+            await caps.NotifyIfReachedAsync(botId, FeatureKeys.MaxEventsPerPeriod, periodEvents + 1, ct);
+        }
+        await caps.NotifyIfReachedAsync(botId, FeatureKeys.MaxActiveEvents, activeEvents + 1, ct);
 
         return new CreateEventResult(@event.Id, @event.DeepLinkToken);
     }

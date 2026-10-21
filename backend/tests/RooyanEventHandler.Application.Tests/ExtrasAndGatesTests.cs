@@ -153,11 +153,33 @@ public sealed class ExtrasAndGatesTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureRegistrationAllowed_ExpiredSubscription_Passes()
+    public async Task EnsureRegistrationAllowed_ExpiredSubscription_BlockedByDefault()
     {
-        // Expiry does NOT stop registrations of ongoing events (owner decision).
+        // G2 (owner decision 2026-10-19): after a FULL expiry the platform toggle
+        // Registrations.AfterExpiry governs; its DEFAULT is "blocked" — the old
+        // always-open behaviour needs the owner to enable the toggle explicitly.
         SeedBot(BotInstanceStatus.Active);
         SeedExpiredSubscription();
+
+        var svc = new FeatureLimitService(_db, LimitsOn);
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            svc.EnsureRegistrationAllowedAsync(_botId));
+        Assert.Equal("RegistrationPostExpiryBlocked", ex.Code);
+    }
+
+    [Fact]
+    public async Task EnsureRegistrationAllowed_ExpiredSubscription_AllowedTogglePasses()
+    {
+        // G2: the platform toggle "allowed" keeps the old open behaviour.
+        SeedBot(BotInstanceStatus.Active);
+        SeedExpiredSubscription();
+        _db.PlatformSettings.Add(new RooyanEventHandler.Domain.Entities.PlatformSetting
+        {
+            Key = RooyanEventHandler.Application.Features.Platform.PlatformSettingKeys.RegistrationsAfterExpiryKey,
+            Value = "allowed"
+        });
+        _db.SaveChanges();
 
         var svc = new FeatureLimitService(_db, LimitsOn);
 

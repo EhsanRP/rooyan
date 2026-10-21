@@ -24,6 +24,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PlatformOwner> PlatformOwners => Set<PlatformOwner>();
 
     /// <inheritdoc />
+    public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
+
+    /// <inheritdoc />
     public DbSet<Customer> Customers => Set<Customer>();
 
     /// <inheritdoc />
@@ -352,6 +355,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<PlatformAdminUser>(b =>
         {
             b.HasIndex(x => x.Username).IsUnique();
+        });
+
+        modelBuilder.Entity<PlatformSetting>(b =>
+        {
+            b.HasIndex(x => x.Key).IsUnique();
         });
 
         modelBuilder.Entity<RefreshToken>(b =>

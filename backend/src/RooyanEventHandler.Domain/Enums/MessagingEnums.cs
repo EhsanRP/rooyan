@@ -68,5 +68,9 @@ public enum RecipientScopeType
     EventConfirmedParticipants = 2,
 
     /// <summary><c>RecipientId</c> = Event id; deliver to eligible (non-blocked) users.</summary>
-    EligibleUsers = 3
+    EligibleUsers = 3,
+
+    /// <summary>All ACTIVE platform owners (G5): each receives one message abstract
+    /// the notification's tenant admin-bot token; RecipientId stays null.</summary>
+    PlatformOwners = 4
 }

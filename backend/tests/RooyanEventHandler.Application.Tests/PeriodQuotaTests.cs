@@ -32,6 +32,9 @@ public sealed class PeriodQuotaTests : IDisposable
 
     private static PlanEnforcementOptions LimitsOn => new() { EnforcementEnabled = true };
 
+    /// <summary>Cap notifications are out of scope here (stubbed; covered in CapsAndGateTests).</summary>
+    private static readonly ICapReachedNotifier NoCaps = Substitute.For<ICapReachedNotifier>();
+
     public PeriodQuotaTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -339,7 +342,7 @@ public sealed class PeriodQuotaTests : IDisposable
             (FeatureKeys.MaxParticipantsPerEvent, true, 50));
 
         var svc = new FeatureLimitService(_db, LimitsOn);
-        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), svc);
+        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), svc, NoCaps);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => handler.Handle(new CreateEventCommand
         {
@@ -452,7 +455,7 @@ public sealed class PeriodQuotaTests : IDisposable
     }
 
     private Task<RooyanEventHandler.Contracts.Events.CreateEventResult> CreateEventAsync(string name) =>
-        new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn))
+        new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn), NoCaps)
             .Handle(new CreateEventCommand
             {
                 Name = name,

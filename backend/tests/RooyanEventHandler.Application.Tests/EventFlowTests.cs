@@ -27,6 +27,9 @@ public sealed class EventFlowTests : IDisposable
 
     private static PlanEnforcementOptions LimitsOn => new() { EnforcementEnabled = true };
 
+    /// <summary>Cap notifications are out of scope for these tests (stubbed).</summary>
+    private static readonly ICapReachedNotifier NoCaps = Substitute.For<ICapReachedNotifier>();
+
     public EventFlowTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -47,7 +50,7 @@ public sealed class EventFlowTests : IDisposable
         var limits = new FeatureLimitService(_db, LimitsOn);
         SeedPlan();
 
-        var handler = new CreateEventHandler(_db, _context, _clock, limits);
+        var handler = new CreateEventHandler(_db, _context, _clock, limits, NoCaps);
         var result = await handler.Handle(new CreateEventCommand
         {
             Name = "Test Event",

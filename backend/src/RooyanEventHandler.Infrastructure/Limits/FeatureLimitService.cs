@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RooyanEventHandler.Application.Abstractions;
 using RooyanEventHandler.Application.Common;
+using RooyanEventHandler.Application.Features.Platform;
 using RooyanEventHandler.Domain.Entities;
 using RooyanEventHandler.Domain.Enums;
 
@@ -225,16 +226,63 @@ public sealed class FeatureLimitService(IAppDbContext db, PlanEnforcementOptions
         // subscription expired — ONLY the owner's manual kill-switch stops it.
         if (!enforcement.EnforcementEnabled)
         {
+            // G2 (owner decision 2026-10-19): this single gate is intentionally
+            // NOT governed by the numeric-enforcement master switch — the
+            // platform toggle Registrations.AfterExpiry must stay operable even
+            // while Change 3 is dormant. BotDeactivated below also applies
+            // unconditionally (test plan F2: "deactivated → always closed").
+            await EnsureRegistrationAfterExpiryAsync(botInstanceId, cancellationToken);
+
+            var bot = await db.BotInstances
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == botInstanceId && b.DeletedAt == null, cancellationToken);
+            if (bot is not null && bot.Status == BotInstanceStatus.Deactivated)
+            {
+                throw new BusinessRuleException("BotDeactivated", WriteBlockMessage("BotDeactivated"));
+            }
             return;
         }
 
-        var bot = await db.BotInstances
+        var enabledBot = await db.BotInstances
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.Id == botInstanceId && b.DeletedAt == null, cancellationToken);
 
-        if (bot is not null && bot.Status == BotInstanceStatus.Deactivated)
+        if (enabledBot is not null && enabledBot.Status == BotInstanceStatus.Deactivated)
         {
             throw new BusinessRuleException("BotDeactivated", WriteBlockMessage("BotDeactivated"));
         }
+
+        await EnsureRegistrationAfterExpiryAsync(botInstanceId, cancellationToken);
+    }
+
+    /// <summary>
+    /// G2: registrations after a FULL subscription expiry are controlled by the
+    /// platform toggle <c>Registrations.AfterExpiry</c> ("allowed"/"blocked",
+    /// default "blocked" — decision 3). Grace period stays open ALWAYS
+    /// (decision 1); a tenant without ANY subscription row is Active by
+    /// <see cref="GetSubscriptionAccessAsync"/> and therefore unaffected.
+    /// </summary>
+    private async Task EnsureRegistrationAfterExpiryAsync(
+        Guid botInstanceId, CancellationToken cancellationToken)
+    {
+        var access = await GetSubscriptionAccessAsync(botInstanceId, cancellationToken);
+        if (access != SubscriptionAccess.ExpiredOrNone)
+        {
+            return; // Active or GracePeriod — always open.
+        }
+
+        var value = await db.PlatformSettings.AsNoTracking()
+            .Where(s => s.Key == PlatformSettingKeys.RegistrationsAfterExpiryKey)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (value == "allowed")
+        {
+            return;
+        }
+
+        throw new BusinessRuleException(
+            "RegistrationPostExpiryBlocked",
+            "Registrations are closed because the subscription has expired. Renew the subscription to reopen.");
     }
 }

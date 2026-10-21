@@ -169,6 +169,31 @@ public sealed class SubscriptionsController(IMediator mediator) : ControllerBase
 }
 
 
+/// <summary>Platform-wide settings endpoints (owner scope only).</summary>
+[ApiController]
+[Route("api/platform/settings")]
+[Authorize(Policy = "PlatformScope")]
+public sealed class PlatformSettingsController(IMediator mediator) : ControllerBase
+{
+    /// <summary>Returns the registrations-after-expiry toggle value.</summary>
+    /// <param name="ct">Cancellation.</param>
+    [HttpGet("registrations-after-expiry")]
+    [ProducesResponseType(typeof(PlatformSettingDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRegistrationsAfterExpiry(CancellationToken ct)
+        => Ok(new PlatformSettingDto(await mediator.Send(new GetRegistrationsAfterExpiryQuery(), ct)));
+
+    /// <summary>Sets the registrations-after-expiry toggle ("allowed" | "blocked").</summary>
+    /// <param name="request">New value.</param>
+    /// <param name="ct">Cancellation.</param>
+    [HttpPut("registrations-after-expiry")]
+    public async Task<IActionResult> SetRegistrationsAfterExpiry(
+        [FromBody] SetPlatformSettingRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new SetRegistrationsAfterExpiryCommand(request.Value), ct);
+        return NoContent();
+    }
+}
+
 /// <summary>Platform admin account inspection (usernames only — never hashes).</summary>
 [ApiController]
 [Route("api/platform/admins")]

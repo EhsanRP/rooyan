@@ -21,6 +21,9 @@ public sealed class PaymentReviewGateTests : IDisposable
     private readonly AppDbContext _db;
     private readonly Guid _adminBotId = Guid.NewGuid();
 
+    /// <summary>Cap notifications are out of scope for these tests (stubbed).</summary>
+    private static readonly ICapReachedNotifier NoCaps = Substitute.For<ICapReachedNotifier>();
+
     public PaymentReviewGateTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -77,7 +80,7 @@ public sealed class PaymentReviewGateTests : IDisposable
         var features = new FeatureLimitService(_db, new PlanEnforcementOptions { EnforcementEnabled = true });
         var clock = Substitute.For<IDateTime>();
         clock.UtcNow.Returns(DateTimeOffset.UtcNow);
-        var handler = new PaymentReviewHandlers(_db, AdminContext(), clock, features);
+        var handler = new PaymentReviewHandlers(_db, AdminContext(), clock, features, NoCaps);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => handler.Handle(
             new ApprovePaymentCommand { PaymentId = Guid.NewGuid() }, CancellationToken.None));

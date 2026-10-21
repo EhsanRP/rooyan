@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RooyanEventHandler.Application.Features.Broadcasts;
 using RooyanEventHandler.Application.Features.Discounts;
+using RooyanEventHandler.Application.Features.Limit;
 using RooyanEventHandler.Application.Features.Participants;
 using RooyanEventHandler.Application.Features.Payments;
 using RooyanEventHandler.Application.Features.Platform;
@@ -281,6 +282,20 @@ public sealed class StatisticsController(IMediator mediator) : ControllerBase
     [ProducesResponseType(typeof(StatisticsDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct)
         => Ok(await mediator.Send(new GetStatisticsQuery(), ct));
+}
+
+/// <summary>Tenant plan-limit views for bots (G4 admin subscription card).</summary>
+[ApiController]
+[Route("api/limits")]
+[Authorize(Policy = "BotScope")]
+public sealed class LimitsController(IMediator mediator) : ControllerBase
+{
+    /// <summary>Subscription card: plan, lifecycle status and usage/limit pairs.</summary>
+    /// <param name="ct">Cancellation.</param>
+    [HttpGet("subscription")]
+    [ProducesResponseType(typeof(TenantSubscriptionDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Subscription(CancellationToken ct)
+        => Ok(await mediator.Send(new GetTenantSubscriptionQuery(), ct));
 }
 
 /// <summary>Identity probe used by the customer bot to reveal the admin menu.</summary>

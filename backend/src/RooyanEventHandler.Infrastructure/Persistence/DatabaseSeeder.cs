@@ -56,6 +56,7 @@ public sealed class DatabaseSeeder(
     {
         await EnsureAdminAsync(configuration);
         await EnsurePlatformOwnersAsync(); // first: clean tracker before plan-repair churn
+        await EnsurePlatformSettingsAsync(); // G2: default toggles, create-if-missing
         await EnsurePlansAsync();
     }
 
@@ -102,6 +103,35 @@ public sealed class DatabaseSeeder(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Platform owner seeding failed — skipped");
+        }
+    }
+
+    /// <summary>
+    /// G2: creates platform-wide settings that are still missing with their
+    /// DEFAULT values (decision 3: registrations after a full expiry start
+    /// BLOCKED). Create-if-missing like the admin/owners — an existing row is
+    /// NEVER touched so the owner's toggles survive reboots.
+    /// </summary>
+    private async Task EnsurePlatformSettingsAsync()
+    {
+        try
+        {
+            var existingKeys = await db.PlatformSettings.Select(s => s.Key).ToListAsync();
+
+            if (!existingKeys.Contains(RooyanEventHandler.Application.Features.Platform.PlatformSettingKeys.RegistrationsAfterExpiryKey))
+            {
+                db.PlatformSettings.Add(new PlatformSetting
+                {
+                    Key = RooyanEventHandler.Application.Features.Platform.PlatformSettingKeys.RegistrationsAfterExpiryKey,
+                    Value = RooyanEventHandler.Application.Features.Platform.PlatformSettingKeys.RegistrationsAfterExpiryDefault
+                });
+                await db.SaveChangesAsync();
+                logger.LogInformation("Seeded default platform setting Registrations.AfterExpiry=blocked");
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Platform setting seeding failed — skipped");
         }
     }
 

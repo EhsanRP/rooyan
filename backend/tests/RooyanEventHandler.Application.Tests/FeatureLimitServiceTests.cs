@@ -29,6 +29,9 @@ public sealed class FeatureLimitServiceTests : IDisposable
     /// <summary>Enforcement OFF (pre-release default): gates must be strict no-ops.</summary>
     private static PlanEnforcementOptions LimitsOff => new() { EnforcementEnabled = false };
 
+    /// <summary>Cap notifications are out of scope for these tests (stubbed).</summary>
+    private static readonly ICapReachedNotifier NoCaps = Substitute.For<ICapReachedNotifier>();
+
     public FeatureLimitServiceTests()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -476,7 +479,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn));
+        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn), NoCaps);
 
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             handler.Handle(new CreateEventCommand
@@ -507,7 +510,7 @@ public sealed class FeatureLimitServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn));
+        var handler = new CreateEventHandler(_db, AdminContext(), Clock(), new FeatureLimitService(_db, LimitsOn), NoCaps);
 
         var result = await handler.Handle(new CreateEventCommand
         {

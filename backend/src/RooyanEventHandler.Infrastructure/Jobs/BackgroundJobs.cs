@@ -370,6 +370,14 @@ public sealed class NotificationDeliveryWorker(
             RecipientScopeType.EligibleUsers =>
                 await ResolveEligibleUsersAsync(db, notification, ct),
 
+            // G5: cap reached — every ACTIVE platform owner, one message each,
+            // sent with the TENANT's admin-bot token (not the owner bot).
+            RecipientScopeType.PlatformOwners =>
+                await db.PlatformOwners
+                    .Where(o => o.IsActive)
+                    .Select(o => new ValueTuple<Guid?, long, Guid>((Guid?)null, o.TelegramUserId, notification.BotInstanceId))
+                    .ToListAsync(ct),
+
             _ => []
         };
     }

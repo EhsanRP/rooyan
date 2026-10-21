@@ -15,6 +15,9 @@ public interface IAppDbContext
     /// <summary>Platform owners.</summary>
     DbSet<PlatformOwner> PlatformOwners { get; }
 
+    /// <summary>Platform-wide key/value settings (owner scope).</summary>
+    DbSet<PlatformSetting> PlatformSettings { get; }
+
     /// <summary>Customers.</summary>
     DbSet<Customer> Customers { get; }
 

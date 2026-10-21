@@ -39,7 +39,8 @@ public sealed class PaymentReviewHandlers(
     IAppDbContext db,
     ICurrentContext ctx,
     IDateTime now,
-    IFeatureLimitService features) :
+    IFeatureLimitService features,
+    ICapReachedNotifier caps) :
     IRequestHandler<ApprovePaymentCommand, PaymentReviewResult>,
     IRequestHandler<RejectPaymentCommand, PaymentReviewResult>
 {
@@ -154,6 +155,15 @@ public sealed class PaymentReviewHandlers(
 
         await db.SaveChangesAsync(ct);
 
+        // G3: the registration just became CONFIRMED — participant usage strictly
+        // rises here (the unpaid start only checks coming capacity). Notify the
+        // exact cap boundaries best-effort on the same tenant notions the gates
+        // in StartRegistration use (payment's tenant).
+        if (approve)
+        {
+            await NotifyParticipantCapBoundariesAsync(payment.BotInstanceId, registration, ct);
+        }
+
         return new PaymentReviewResult(payment.Id, payment.Status);
 
         // Local helper building a User-scope notification row for the payer.
@@ -172,6 +182,45 @@ public sealed class PaymentReviewHandlers(
                 ScheduledAt = now.UtcNow
             });
         }
+    }
+
+    /// <summary>
+    /// G3/G5: after a successful confirmation, queue the cap-reached fan-out when
+    /// the confirmed usage EXACTLY equals the effective cap. Payment receipts are
+    /// client-bot rows while the SUBSCRIPTION (and its caps) anchors to the ADMIN
+    /// bot (see AdjustSubscriptionQuotaHandler/BotGroups), so resolve the admin bot
+    /// for cap resolution and count usage across the whole tenant (admin + its
+    /// client bots). Master-switch independent by owner decision; best-effort —
+    /// never breaks the approval transaction.
+    /// </summary>
+    private async Task NotifyParticipantCapBoundariesAsync(Guid clientBotId, Registration registration, CancellationToken ct)
+    {
+        var clientBot = await db.BotInstances.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == clientBotId, ct);
+        var adminBotId = clientBot?.AdminBotInstanceId ?? clientBotId;
+
+        var tenantBotIds = await db.BotInstances
+            .Where(b => b.Id == adminBotId || b.AdminBotInstanceId == adminBotId)
+            .Select(b => b.Id)
+            .ToListAsync(ct);
+
+        var periodStart = await features.GetCurrentPeriodStartAsync(adminBotId, ct);
+        if (periodStart is not null)
+        {
+            var periodSlots = await db.Registrations
+                .Where(r => tenantBotIds.Contains(r.BotInstanceId) &&
+                            r.Status == RegistrationStatus.Confirmed &&
+                            r.CreatedAt >= periodStart.Value)
+                .SumAsync(r => (int?)r.ParticipantCount, ct) ?? 0;
+            await caps.NotifyIfReachedAsync(adminBotId, FeatureKeys.MaxTotalParticipants, periodSlots, ct);
+        }
+
+        var eventSlots = await db.RegistrationParticipants
+            .Where(rp => rp.Registration.EventId == registration.EventId &&
+                         rp.Registration.Status == RegistrationStatus.Confirmed &&
+                         rp.DeletedAt == null)
+            .CountAsync(ct);
+        await caps.NotifyIfReachedAsync(adminBotId, FeatureKeys.MaxParticipantsPerEvent, eventSlots, ct);
     }
 }
 
