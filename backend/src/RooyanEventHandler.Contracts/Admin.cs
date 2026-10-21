@@ -18,12 +18,12 @@ public sealed record PendingPaymentDto(
     long PayerTelegramUserId,
     DateTimeOffset SubmittedAt,
     int ReceiptFileCount,
-    /// <summary>Total attendees on this receipt's registration (main + companions) —
-    /// lets the admin judge whether the amount makes sense.</summary>
+    // Total attendees on this receipt's registration (main + companions) —
+    // lets the admin judge whether the amount makes sense.
     int ParticipantCount,
-    /// <summary>Full name of the registration's main (group-leader) participant.</summary>
+    // Full name of the registration's main (group-leader) participant.
     string MainParticipantName,
-    /// <summary>Companion attendees on the registration (the leader is MainParticipantName's job).</summary>
+    // Companion attendees on the registration (the leader is MainParticipantName's job).
     string[] CompanionNames);
 
 /// <summary>One participant row on an event's list (spec §11.3).</summary>
