@@ -85,6 +85,8 @@ public sealed partial class AdminDispatcher
                 InlineKeyboardButton.WithCallbackData(S("evt_manage_complete"), $"evcomplete:{idx}"),
                 InlineKeyboardButton.WithCallbackData(S("evt_manage_cancel"), $"evcancel:{idx}")
             },
+            // «دریافت لیست اعضا» — exactly above the edit row (owner requirement).
+            new[] { InlineKeyboardButton.WithCallbackData(S("evt_members_btn"), $"evmembers:{idx}") },
             new[] { InlineKeyboardButton.WithCallbackData(S("evt_edit_menu"), $"ev_edit_menu:{idx}") },
             new[] { InlineKeyboardButton.WithCallbackData(S("back_btn"), "home") }
         };
@@ -156,6 +158,9 @@ public sealed partial class AdminDispatcher
 
         var deepLink = $"https://t.me/{botUsername}?start=event_{e.DeepLinkToken}";
         await bot.SendMessage(chatId, $"🔗 لینک رویداد «{e.Name}»:\n{deepLink}");
+
+        // QR on demand too — same rule: link as caption.
+        await SendQrPhotoAsync(chatId, deepLink);
     }
 
     // ---- Event edit handlers ------------------------------------------------------
@@ -382,6 +387,12 @@ public sealed partial class AdminDispatcher
         await bot.SendMessage(chatId,
             S("evt_created") + "\n" + S("evt_deeplink") +
             $"\n{deepLink}");
+
+        // QR code on creation — the link is the caption (owner requirement).
+        if (clientBotUsername.Length > 0)
+        {
+            await SendQrPhotoAsync(chatId, deepLink);
+        }
 
         if (methods.Count == 0)
         {

@@ -9,6 +9,7 @@ using RooyanEventHandler.Bot.Admin.UpdateHandlers;
 using Telegram.Bot;
 using Telegram.Bot.Requests;
 using Telegram.Bot.Types;
+using Telegram.Bot.Types.ReplyMarkups;
 
 namespace RooyanEventHandler.Bot.Admin.Tests;
 
@@ -140,10 +141,10 @@ file sealed class Holder : IConfigurationHolder
     public string BotUsername => "test_admin_bot";
 }
 
-/// <summary>Synthetic backend for the admin-bot flows.</summary>
-public sealed class AdminFakeApiHandler : HttpMessageHandler
+/// <summary>Synthetic backend for the admin-bot flows (extensible for other suites).</summary>
+public class AdminFakeApiHandler : HttpMessageHandler
 {
-    public List<(string Method, string Path, string Body)> Requests { get; } = [];
+    public List<(string Method, string Path, string Query, string Body)> Requests { get; } = [];
 
     public string? Pending { get; set; }
 
@@ -156,7 +157,13 @@ public sealed class AdminFakeApiHandler : HttpMessageHandler
         var body = request.Content is null
             ? string.Empty
             : request.Content.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult();
-        Requests.Add((request.Method.Method, path, body));
+        Requests.Add((request.Method.Method, path, request.RequestUri!.Query, body));
+
+        var custom = RespondCustom(request.Method.Method, path, request.RequestUri!.Query, body);
+        if (custom is not null)
+        {
+            return Task.FromResult(custom);
+        }
 
         var response = path.TrimStart('/').EndsWith("api/admin/me") && request.Method.Method == "GET"
             ? Json("{\"isAdmin\":true,\"role\":\"Admin\"}")
@@ -169,6 +176,9 @@ public sealed class AdminFakeApiHandler : HttpMessageHandler
         return Task.FromResult(response);
     }
 
+    /// <summary>Suite-specific routes hook: return a response or NULL to fall through.</summary>
+    protected virtual HttpResponseMessage? RespondCustom(string method, string path, string query, string body) => null;
+
     private HttpResponseMessage PersonalPost() => PersonalPostStatus is HttpStatusCode.OK
         ? Json("{}")
         : new HttpResponseMessage(PersonalPostStatus)
@@ -178,7 +188,7 @@ public sealed class AdminFakeApiHandler : HttpMessageHandler
                 Encoding.UTF8, "application/json")
         };
 
-    private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)
+    protected static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
@@ -192,6 +202,15 @@ public sealed class AdminCaptureBot : TelegramBotClient, IDisposable
     }
 
     public List<string> Texts { get; } = [];
+
+    /// <summary>Inline-keyboard messages: text with the FLAT ordered button list.</summary>
+    public List<(string Text, List<(string Text, string? Data)> Buttons)> Inline { get; } = [];
+
+    /// <summary>Captured photo uploads: caption + upload file name + stream length.</summary>
+    public List<(string? Caption, string? FileName, long StreamLength)> Photos { get; } = [];
+
+    /// <summary>When true, every SendPhoto throws (simulated Telegram failure).</summary>
+    public bool FailPhotos { get; set; }
 
     public void Dispose()
     {
@@ -208,6 +227,13 @@ public sealed class AdminCaptureBot : TelegramBotClient, IDisposable
                 {
                     Texts.Add(send.Text);
                 }
+                if (send.ReplyMarkup is InlineKeyboardMarkup inline)
+                {
+                    Inline.Add((send.Text ?? string.Empty, inline.InlineKeyboard
+                        .SelectMany(r => r)
+                        .Select(b => (b.Text, b.CallbackData))
+                        .ToList()));
+                }
                 return (TResponse)(object)new Message();
 
             case EditMessageTextRequest edit:
@@ -216,6 +242,23 @@ public sealed class AdminCaptureBot : TelegramBotClient, IDisposable
                     Texts.Add(edit.Text);
                 }
                 return (TResponse)(object)new Message();
+
+            case SendPhotoRequest photo:
+            {
+                if (FailPhotos)
+                {
+                    throw new InvalidOperationException("simulated Telegram photo failure");
+                }
+                string? name = null;
+                long length = -1;
+                if (photo.Photo is InputFileStream file)
+                {
+                    name = file.FileName;
+                    length = file.Content is MemoryStream ms ? ms.Length : -1;
+                }
+                Photos.Add((photo.Caption, name, length));
+                return (TResponse)(object)new Message();
+            }
 
             case AnswerCallbackQueryRequest:
                 return (TResponse)(object)true;

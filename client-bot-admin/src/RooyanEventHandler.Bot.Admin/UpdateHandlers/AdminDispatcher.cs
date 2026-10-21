@@ -797,6 +797,16 @@ case AdminStep.EditEvtTime:
                 await SendEventLinkAsync(chatId, int.Parse(d[8..]));
                 break;
 
+            case var d when d.StartsWith("evmembers:"):
+                await bot.AnswerCallbackQuery(callback.Id, S("members_fetching"));
+                await SendEventMembersAsync(chatId, int.Parse(d[10..]));
+                break;
+
+            case "sub:view":
+                await bot.AnswerCallbackQuery(callback.Id);
+                await ShowSubscriptionAsync(chatId);
+                break;
+
             case var d when d.StartsWith("evcomplete:"):
                 await bot.AnswerCallbackQuery(callback.Id, S("evt_completed"));
                 await CompleteCachedEventAsync(chatId, c, int.Parse(d[11..]), cancel: false);

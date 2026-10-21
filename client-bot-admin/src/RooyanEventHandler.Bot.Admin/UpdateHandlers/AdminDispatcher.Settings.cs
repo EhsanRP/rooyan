@@ -25,6 +25,8 @@ public sealed partial class AdminDispatcher
                 [InlineKeyboardButton.WithCallbackData(S("settings_contacts"), "setcontact")],
                 [InlineKeyboardButton.WithCallbackData(S("settings_channels"), "setchannels")],
                 [InlineKeyboardButton.WithCallbackData(S("settings_invoice"), "setinv")],
+                // G4: plan/usage card for this tenant.
+                [InlineKeyboardButton.WithCallbackData(S("sub_menu_btn"), "sub:view")],
                 [InlineKeyboardButton.WithCallbackData(S("admins_title"), "setadmins")],
                 [InlineKeyboardButton.WithCallbackData(S("back_btn"), "home")]
             ]));

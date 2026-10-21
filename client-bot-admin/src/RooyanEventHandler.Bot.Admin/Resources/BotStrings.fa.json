@@ -223,5 +223,26 @@
   "guide_added": "✅ راهنما اضافه شد.",
   "guide_updated": "✅ راهنما به‌روزرسانی شد.",
   "guide_deleted": "✅ راهنما حذف شد.",
-  "guide_delete_confirm": "🗑 راهنمای «{0}» حذف شود؟"
+  "guide_delete_confirm": "🗑 راهنمای «{0}» حذف شود؟",
+
+  "evt_members_btn": "📋 دریافت لیست اعضا",
+  "members_title": "📋 لیست اعضای «{0}» ({1} نفر تأییدشده)",
+  "members_none": "هیچ ثبت‌نام تأییدشده‌ای برای این رویداد وجود ندارد.",
+  "members_leader_marker": "(سرگروه)",
+  "members_fetching": "⏳ در حال آماده‌سازی لیست اعضا...",
+
+  "sub_menu_btn": "💳 اشتراک",
+  "sub_load_error": "⛔️ دریافت اطلاعات اشتراک ناموفق بود. بعداً تلاش کنید.",
+  "sub_title": "💳 اشتراک «{0}»",
+  "sub_status_line": "🟢 وضعیت: {0}",
+  "sub_status_active": "فعال",
+  "sub_status_grace": "دوره لطف",
+  "sub_status_expired": "منقضی",
+  "sub_status_none": "بدون اشتراک",
+  "sub_date": "📅 پایان اشتراک: {0}",
+  "sub_no_date": "📅 تاریخ پایانی ثبت نشده است.",
+  "sub_grace_line": "🕊 پایان دوره لطف: {0}",
+  "sub_events_period": "📆 رویدادهای دوره: {0} از {1} (باقی‌مانده: {2})",
+  "sub_participants_period": "👥 ثبت‌نامی‌های دوره: {0} از {1} (باقی‌مانده: {2})",
+  "sub_unlimited": "نامحدود"
 }
