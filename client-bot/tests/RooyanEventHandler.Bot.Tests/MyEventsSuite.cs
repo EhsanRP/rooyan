@@ -46,6 +46,31 @@ public sealed class MyEventsSuite : IDisposable
         new ConversationStore(),
         NullLogger<UpdateDispatcher>.Instance);
 
+    [Fact]
+    public async Task Home_Menu_ContainsMyEventsButton()
+    {
+        // Owner bug report: the handler existed but the home reply-keyboard never
+        // showed the «🗓 رویدادهای من» button — users could not reach the menu.
+        await Dispatcher().HandleAsync(MessageUpdate("سلام")); // unknown text → home menu
+
+        var home = _bot.Sent.Last(s => s.Reply is not null);
+        var rows = home.Reply!.Keyboard.Select(r => r.Select(b => b.Text).ToArray()).ToArray();
+
+        Assert.Contains(rows, r => r.Contains("🗓 رویدادهای من"));
+        Assert.Contains(rows, r => r.Contains("📋 رویدادهای فعال"));
+    }
+
+    private static Update MessageUpdate(string text) => new()
+    {
+        Id = Random.Shared.Next(1, int.MaxValue),
+        Message = new Message
+        {
+            Text = text,
+            From = new User { Id = UserChat, FirstName = "U" },
+            Chat = new Chat { Id = UserChat }
+        }
+    };
+
     private static Update Callback(string data) => new()
     {
         Id = Random.Shared.Next(1, int.MaxValue),

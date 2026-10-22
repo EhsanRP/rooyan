@@ -187,6 +187,7 @@ public sealed class UpdateDispatcher(
         await bot.SendMessage(chatId, S("welcome"),
             replyMarkup: new ReplyKeyboardMarkup([
                 [S("menu_events")],
+                [S("menu_my_events")],
                 [S("menu_contacts"), S("menu_channels")]
             ]) { ResizeKeyboard = true });
     }
