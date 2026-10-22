@@ -70,7 +70,7 @@ public sealed class DatabaseSeederTests : IDisposable
     }
 
     [Fact]
-    public async Task LegacyPlans_WhenUnused_Deactivated()
+    public async Task LegacyPlans_WhenUnused_Deleted()
     {
         _db.Plans.Add(new Plan
         {
@@ -84,8 +84,9 @@ public sealed class DatabaseSeederTests : IDisposable
 
         await _seeder.SeedAsync(EmptyConfig());
 
-        var free = await _db.Plans.SingleAsync(p => p.Code == "FREE");
-        Assert.False(free.IsActive);
+        // Owner request: unused legacy plans are REMOVED from the database, so the
+        // owner-bot plans list shows only the three main plans + UNLIM.
+        Assert.False(await _db.Plans.AnyAsync(p => p.Code == "FREE" && p.DeletedAt == null));
     }
 
     [Fact]

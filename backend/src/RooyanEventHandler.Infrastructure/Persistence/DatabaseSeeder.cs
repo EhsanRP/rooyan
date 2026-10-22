@@ -165,8 +165,8 @@ public sealed class DatabaseSeeder(
 
     /// <summary>
     /// Ensures the standard starter plans exist, aligns UNUSED starters to the
-    /// spec (name/type/days/price + dormant catalog), deactivates unused legacy
-    /// plans, and never touches subscribed or UNLIM rows.
+    /// spec (name/type/days/price + dormant catalog), DELETES unused legacy plans,
+    /// and never touches subscribed or UNLIM rows.
     /// </summary>
     private async Task EnsurePlansAsync()
     {
@@ -180,20 +180,25 @@ public sealed class DatabaseSeeder(
 
         await db.SaveChangesAsync();
 
-        // Legacy plans (FREE/BUSINESS/ENTERPRISE): keep everywhere — deactivate
-        // only when completely unused.
+        // Legacy plans (FREE/BUSINESS/ENTERPRISE): unreferenced rows are DELETED
+        // for good (owner request: the database keeps only TRIAL/BASIC/PRO + UNLIM);
+        // a legacy row that still has subscriptions cannot be deleted safely, so it
+        // is kept deactivated instead.
         var legacy = await db.Plans
             .Where(p => LegacyCodes.Contains(p.Code) && p.DeletedAt == null)
             .ToListAsync();
 
         foreach (var plan in legacy)
         {
-            var used = await db.Subscriptions.AnyAsync(s => s.PlanId == plan.Id);
-            if (!used && plan.IsActive)
+            if (await db.Subscriptions.AnyAsync(s => s.PlanId == plan.Id))
             {
-                plan.IsActive = false;
-                logger.LogInformation("Legacy plan '{Code}' unused — deactivated", plan.Code);
+                continue; // referenced plans are never touched (kept exactly as the subscriptions need them)
             }
+
+            db.PlanFeatures.RemoveRange(
+                await db.PlanFeatures.Where(f => f.PlanId == plan.Id).ToListAsync());
+            db.Plans.Remove(plan);
+            logger.LogInformation("Legacy plan '{Code}' unused — deleted", plan.Code);
         }
 
         await db.SaveChangesAsync();
