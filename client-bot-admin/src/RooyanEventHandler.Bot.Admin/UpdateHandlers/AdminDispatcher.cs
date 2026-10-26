@@ -127,11 +127,6 @@ public sealed partial class AdminDispatcher(
     private async Task HandleMessageAsync(Message message)
     {
         var chatId = message.Chat.Id;
-        // Diagnostic: "chat not found" during menu-send is hard to chase remotely —
-        // log exactly which chat/type the update came from (remove when resolved).
-        logger.LogInformation(
-            "Admin update: chatId={ChatId} chatType={ChatType} fromId={FromId}",
-            chatId, message.Chat.Type, message.From?.Id);
         var text = message.Text ?? string.Empty;
         var c = conversations.For(chatId);
 
